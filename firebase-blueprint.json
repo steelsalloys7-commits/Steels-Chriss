@@ -1,0 +1,231 @@
+{
+  "entities": {
+    "WallpaperSyncState": {
+      "title": "WallpaperSyncState",
+      "description": "Personal cross-device live wallpaper settings and love story chapters synced across Android and iOS.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user who owns this synced wallpaper state."
+        },
+        "moodId": {
+          "type": "string",
+          "enum": [
+            "steel-rgb",
+            "golden-healing",
+            "aurora-renewal",
+            "ember-embrace",
+            "moonlight-calm"
+          ],
+          "description": "Active mood lighting scheme identifier."
+        },
+        "scapeId": {
+          "type": "string",
+          "enum": [
+            "midnight-london",
+            "kyoto-bridge",
+            "alpine-pass",
+            "coastal-lighthouse"
+          ],
+          "description": "Active travel scape identifier."
+        },
+        "animationSpeed": {
+          "type": "number",
+          "description": "Master animation speed multiplier (0.2 to 3.0)."
+        },
+        "snowSpeed": {
+          "type": "number",
+          "description": "Particle drift speed multiplier (0.2 to 3.0)."
+        },
+        "glowIntensity": {
+          "type": "number",
+          "description": "Mood lighting aura glow multiplier (0.3 to 2.0)."
+        },
+        "mandalaDrift": {
+          "type": "number",
+          "description": "Central mandala sway intensity (0.0 to 1.5)."
+        },
+        "soulsCount": {
+          "type": "integer",
+          "description": "Number of blending soul silhouettes (1 to 4)."
+        },
+        "showSpectrum": {
+          "type": "boolean",
+          "description": "Whether the radial and horizon spectrum bars are displayed."
+        },
+        "showMandala": {
+          "type": "boolean",
+          "description": "Whether the central two-bird mandala emblem is displayed."
+        },
+        "storyEnabled": {
+          "type": "boolean",
+          "description": "Whether the story chapter overlay is visible."
+        },
+        "storySeconds": {
+          "type": "integer",
+          "description": "Duration in seconds per story chapter (4 to 30)."
+        },
+        "clockOverlay": {
+          "type": "boolean",
+          "description": "Whether the minimal lock-screen clock is displayed."
+        },
+        "chapters": {
+          "type": "array",
+          "description": "Bounded list of up to 12 love story chapters (maps with id, order, title, text, link)."
+        },
+        "deviceLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "description": "Short label of the device that last saved this state (e.g. Android, iOS, Desktop)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the sync record was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the sync record was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "moodId",
+        "scapeId",
+        "animationSpeed",
+        "snowSpeed",
+        "glowIntensity",
+        "mandalaDrift",
+        "soulsCount",
+        "showSpectrum",
+        "showMandala",
+        "storyEnabled",
+        "storySeconds",
+        "clockOverlay",
+        "chapters",
+        "deviceLabel",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SharedPreset": {
+      "title": "SharedPreset",
+      "description": "Lightweight shareable wallpaper snapshot addressed by an exact share code for cross-device Android/iOS transfer.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the creator who published this shareable preset."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "description": "Short display title for the shared wallpaper preset."
+        },
+        "moodId": {
+          "type": "string",
+          "enum": [
+            "steel-rgb",
+            "golden-healing",
+            "aurora-renewal",
+            "ember-embrace",
+            "moonlight-calm"
+          ]
+        },
+        "scapeId": {
+          "type": "string",
+          "enum": [
+            "midnight-london",
+            "kyoto-bridge",
+            "alpine-pass",
+            "coastal-lighthouse"
+          ]
+        },
+        "animationSpeed": {
+          "type": "number"
+        },
+        "snowSpeed": {
+          "type": "number"
+        },
+        "glowIntensity": {
+          "type": "number"
+        },
+        "mandalaDrift": {
+          "type": "number"
+        },
+        "soulsCount": {
+          "type": "integer"
+        },
+        "showSpectrum": {
+          "type": "boolean"
+        },
+        "showMandala": {
+          "type": "boolean"
+        },
+        "storyEnabled": {
+          "type": "boolean"
+        },
+        "storySeconds": {
+          "type": "integer"
+        },
+        "clockOverlay": {
+          "type": "boolean"
+        },
+        "chapters": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "label",
+        "moodId",
+        "scapeId",
+        "animationSpeed",
+        "snowSpeed",
+        "glowIntensity",
+        "mandalaDrift",
+        "soulsCount",
+        "showSpectrum",
+        "showMandala",
+        "storyEnabled",
+        "storySeconds",
+        "clockOverlay",
+        "chapters",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/wallpaperSync/{syncId}": {
+      "schema": {
+        "$ref": "#/entities/WallpaperSyncState"
+      },
+      "description": "Private personal cross-device sync state owned strictly by userId (default doc ID: current)."
+    },
+    "/sharedPresets/{shareId}": {
+      "schema": {
+        "$ref": "#/entities/SharedPreset"
+      },
+      "description": "Exact-code shareable wallpaper snapshots readable by anyone with the share code, writable only by the authenticated owner. Listing is disallowed to prevent scraping."
+    }
+  }
+}

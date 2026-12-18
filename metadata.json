@@ -1,0 +1,6 @@
+{
+  "name": "Solstice Bonds",
+  "description": "Free-forever 4K live wallpaper studio for Android and iOS celebrating two blending souls across customizable travel scapes, mood lighting, and personal love story chapters.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

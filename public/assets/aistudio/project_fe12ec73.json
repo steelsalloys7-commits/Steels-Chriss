@@ -1,0 +1,67 @@
+{
+  "contentrating": "Everyone",
+  "description": "Midnight winter London walk with Steel cyan/magenta/ultraviolet neon auras, 3-layer parallax snow, RGBA depth shadows, and a live 60 fps audio-reactive spectrum visualiser.",
+  "file": "index.html",
+  "general": {
+    "supportsaudioprocessing": true,
+    "properties": {
+      "audioreactive": {
+        "order": 100,
+        "text": "Audio Reactive Visualiser",
+        "type": "bool",
+        "value": true
+      },
+      "snowspeed": {
+        "fraction": true,
+        "max": 3.0,
+        "min": 0.2,
+        "order": 101,
+        "precision": 1,
+        "step": 0.1,
+        "text": "Snowfall Speed",
+        "type": "slider",
+        "value": 1.0
+      },
+      "glowintensity": {
+        "fraction": true,
+        "max": 2.0,
+        "min": 0.3,
+        "order": 102,
+        "precision": 1,
+        "step": 0.1,
+        "text": "Neon Aura Intensity",
+        "type": "slider",
+        "value": 1.0
+      },
+      "storyon": {
+        "order": 103,
+        "text": "Show Narrative Overlay",
+        "type": "bool",
+        "value": true
+      },
+      "storyseconds": {
+        "fraction": false,
+        "max": 30,
+        "min": 4,
+        "order": 104,
+        "step": 1,
+        "text": "Seconds Per Chapter",
+        "type": "slider",
+        "value": 9
+      }
+    }
+  },
+  "preview": "preview.jpg",
+  "tags": [
+    "Abstract",
+    "Cyberpunk",
+    "Music",
+    "Nature",
+    "Relaxing"
+  ],
+  "title": "Midnight Winter London - Steel RGB",
+  "type": "web",
+  "version": 1,
+  "visibility": "public",
+  "workshopid": ""
+}

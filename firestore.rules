@@ -1,0 +1,207 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Global Hardened Primitives ----
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidShareCode(id) {
+      return id is string && id.size() >= 6 && id.size() <= 32 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidMoodId(val) {
+      return val is string && val in [
+        'steel-rgb',
+        'golden-healing',
+        'aurora-renewal',
+        'ember-embrace',
+        'moonlight-calm'
+      ];
+    }
+
+    function isValidScapeId(val) {
+      return val is string && val in [
+        'midnight-london',
+        'kyoto-bridge',
+        'alpine-pass',
+        'coastal-lighthouse'
+      ];
+    }
+
+    function isValidChapters(listVal) {
+      return listVal is list
+        && listVal.size() <= 12
+        && (listVal.size() == 0 || listVal[0] is map);
+    }
+
+    function hasValidWallpaperFields(data) {
+      return data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidMoodId(data.moodId)
+        && isValidScapeId(data.scapeId)
+        && data.animationSpeed is number
+        && data.animationSpeed >= 0.2
+        && data.animationSpeed <= 3.0
+        && data.snowSpeed is number
+        && data.snowSpeed >= 0.2
+        && data.snowSpeed <= 3.0
+        && data.glowIntensity is number
+        && data.glowIntensity >= 0.3
+        && data.glowIntensity <= 2.0
+        && data.mandalaDrift is number
+        && data.mandalaDrift >= 0.0
+        && data.mandalaDrift <= 1.5
+        && data.soulsCount is int
+        && data.soulsCount >= 1
+        && data.soulsCount <= 4
+        && data.showSpectrum is bool
+        && data.showMandala is bool
+        && data.storyEnabled is bool
+        && data.storySeconds is int
+        && data.storySeconds >= 4
+        && data.storySeconds <= 30
+        && data.clockOverlay is bool
+        && isValidChapters(data.chapters)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWallpaperSyncCreate(data) {
+      return data.keys().hasAll([
+          'ownerId', 'moodId', 'scapeId', 'animationSpeed', 'snowSpeed',
+          'glowIntensity', 'mandalaDrift', 'soulsCount', 'showSpectrum',
+          'showMandala', 'storyEnabled', 'storySeconds', 'clockOverlay',
+          'chapters', 'deviceLabel', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'moodId', 'scapeId', 'animationSpeed', 'snowSpeed',
+          'glowIntensity', 'mandalaDrift', 'soulsCount', 'showSpectrum',
+          'showMandala', 'storyEnabled', 'storySeconds', 'clockOverlay',
+          'chapters', 'deviceLabel', 'createdAt', 'updatedAt'
+        ])
+        && hasValidWallpaperFields(data)
+        && data.deviceLabel is string
+        && data.deviceLabel.size() >= 1
+        && data.deviceLabel.size() <= 48
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidWallpaperSyncUpdate(data) {
+      return hasValidWallpaperFields(data)
+        && data.deviceLabel is string
+        && data.deviceLabel.size() >= 1
+        && data.deviceLabel.size() <= 48
+        && data.updatedAt == request.time;
+    }
+
+    function isValidSharedPresetCreate(data) {
+      return data.keys().hasAll([
+          'ownerId', 'label', 'moodId', 'scapeId', 'animationSpeed', 'snowSpeed',
+          'glowIntensity', 'mandalaDrift', 'soulsCount', 'showSpectrum',
+          'showMandala', 'storyEnabled', 'storySeconds', 'clockOverlay',
+          'chapters', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'label', 'moodId', 'scapeId', 'animationSpeed', 'snowSpeed',
+          'glowIntensity', 'mandalaDrift', 'soulsCount', 'showSpectrum',
+          'showMandala', 'storyEnabled', 'storySeconds', 'clockOverlay',
+          'chapters', 'createdAt', 'updatedAt'
+        ])
+        && hasValidWallpaperFields(data)
+        && data.label is string
+        && data.label.size() >= 1
+        && data.label.size() <= 48
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidSharedPresetUpdate(data) {
+      return hasValidWallpaperFields(data)
+        && data.label is string
+        && data.label.size() >= 1
+        && data.label.size() <= 48
+        && data.updatedAt == request.time;
+    }
+
+    // ---- Private User Cross-Device Wallpaper Sync ----
+    match /users/{userId}/wallpaperSync/{syncId} {
+      allow get: if isValidId(userId) && isValidId(syncId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidId(syncId)
+        && isOwner(userId)
+        && isValidWallpaperSyncCreate(incoming());
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidId(syncId)
+        && isOwner(userId)
+        && isValidWallpaperSyncUpdate(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'moodId', 'scapeId', 'animationSpeed', 'snowSpeed',
+          'glowIntensity', 'mandalaDrift', 'soulsCount', 'showSpectrum',
+          'showMandala', 'storyEnabled', 'storySeconds', 'clockOverlay',
+          'chapters', 'deviceLabel', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidId(syncId)
+        && isOwner(userId);
+    }
+
+    // ---- Shareable Cross-Device Presets (exact share code lookup only) ----
+    match /sharedPresets/{shareId} {
+      allow get: if isValidShareCode(shareId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidShareCode(shareId)
+        && isValidSharedPresetCreate(incoming());
+      allow update: if isVerifiedUser()
+        && isValidShareCode(shareId)
+        && existing().ownerId == request.auth.uid
+        && isValidSharedPresetUpdate(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'label', 'moodId', 'scapeId', 'animationSpeed', 'snowSpeed',
+          'glowIntensity', 'mandalaDrift', 'soulsCount', 'showSpectrum',
+          'showMandala', 'storyEnabled', 'storySeconds', 'clockOverlay',
+          'chapters', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser()
+        && isValidShareCode(shareId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}
