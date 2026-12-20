@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(SaveAsPlugin.class);
+        registerPlugin(LiveWallpaperPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }
