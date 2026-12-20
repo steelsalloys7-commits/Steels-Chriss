@@ -1,7 +1,9 @@
 package com.steelschriss.wallpaper;
 
+import android.Manifest;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
@@ -10,6 +12,9 @@ import android.graphics.Path;
 import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
+import android.media.AudioFormat;
+import android.media.AudioRecord;
+import android.media.MediaRecorder;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -17,13 +22,15 @@ import android.os.SystemClock;
 import android.service.wallpaper.WallpaperService;
 import android.view.MotionEvent;
 import android.view.SurfaceHolder;
+import androidx.core.content.ContextCompat;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * High-performance, zero-allocation hardware canvas live wallpaper.
- * Renders authentic sacred lotus geometry, orbiting soul nodes with pill badges,
- * harmonic wave loops, interactive touch ripples, and subliminal quantum resonance.
+ * Native live wallpaper. Renders the lotus mandala, orbiting soul nodes with labels,
+ * harmonic rings, touch ripples and subliminal resonance. The microphone is used only
+ * when the user switched audio reactive on and granted permission. Only a loudness
+ * level is read; no audio is recorded or stored.
  */
 public class SolsticeWallpaperService extends WallpaperService {
 
@@ -55,7 +62,6 @@ public class SolsticeWallpaperService extends WallpaperService {
     }
 
     private class SolsticeEngine extends Engine {
-        // Target 60 FPS update interval
         private static final long FRAME_MS = 16L;
         private static final int MAX_PARTICLES = 80;
         private static final int MAX_SOULS = 4;
@@ -64,21 +70,19 @@ public class SolsticeWallpaperService extends WallpaperService {
         private static final int RING_STEPS = 64;
         private static final int LOTUS_PETALS = 8;
         private static final int STAR_POINTS = 8;
+        private static final int SAMPLE_RATE = 16000;
 
         private final Handler handler = new Handler(Looper.getMainLooper());
 
-        // Pre-allocated Paint instances (Zero runtime allocations)
         private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-        // Pre-allocated Path & Geometry objects
         private final Path ringPath = new Path();
         private final Path petalPath = new Path();
         private final Path starPath = new Path();
         private final RectF badgeRect = new RectF();
 
-        // Particle pool
         private final float[] partX = new float[MAX_PARTICLES];
         private final float[] partY = new float[MAX_PARTICLES];
         private final float[] partVx = new float[MAX_PARTICLES];
@@ -86,20 +90,23 @@ public class SolsticeWallpaperService extends WallpaperService {
         private final float[] partSize = new float[MAX_PARTICLES];
         private final float[] partPhase = new float[MAX_PARTICLES];
 
-        // Soul nodes pool
         private final String[] soulLabels = new String[MAX_SOULS];
         private final int[] soulColors = new int[MAX_SOULS];
         private final float[] soulPosX = new float[MAX_SOULS];
         private final float[] soulPosY = new float[MAX_SOULS];
         private int activeSoulCount = 2;
 
-        // Interactive touch ripples pool
         private final boolean[] ripActive = new boolean[MAX_RIPPLES];
         private final float[] ripX = new float[MAX_RIPPLES];
         private final float[] ripY = new float[MAX_RIPPLES];
         private final float[] ripAge = new float[MAX_RIPPLES];
         private final float[] ripMaxAge = new float[MAX_RIPPLES];
         private final int[] ripColor = new int[MAX_RIPPLES];
+
+        private final short[] audioBuf = new short[512];
+        private boolean audioReactive = false;
+        private AudioRecord recorder = null;
+        private float level = 0f;
 
         private final Runnable frameRunner = new Runnable() {
             @Override
@@ -113,7 +120,6 @@ public class SolsticeWallpaperService extends WallpaperService {
         private int width = 0;
         private int height = 0;
 
-        // Sanitized visual variables
         private int skyTop;
         private int skyHorizon;
         private int groundTop;
@@ -123,12 +129,10 @@ public class SolsticeWallpaperService extends WallpaperService {
         private float glowIntensity = 1.0f;
         private float particleDensity = 1.0f;
 
-        // Subliminal quantum resonance signal state
         private boolean subliminalEnabled = true;
         private long lastPartnerPulseMs = 0L;
         private float partnerPulseIntensity = 0.0f;
 
-        // Pre-built Shaders
         private Shader skyGradientShader;
         private Shader glowRadialShader;
         private Shader vignetteShader;
@@ -141,7 +145,6 @@ public class SolsticeWallpaperService extends WallpaperService {
             textPaint.setTextAlign(Paint.Align.CENTER);
             textPaint.setFakeBoldText(true);
 
-            // Initialize deterministic particle seeds
             java.util.Random rand = new java.util.Random(2026L);
             for (int i = 0; i < MAX_PARTICLES; i++) {
                 partX[i] = rand.nextFloat();
@@ -152,7 +155,6 @@ public class SolsticeWallpaperService extends WallpaperService {
                 partPhase[i] = rand.nextFloat() * 6.28318f;
             }
 
-            // Default soul slots
             soulLabels[0] = "Soul I";
             soulColors[0] = 0xFF00F5FF;
             soulLabels[1] = "Soul II";
@@ -173,11 +175,11 @@ public class SolsticeWallpaperService extends WallpaperService {
             glowIntensity = clamp(p.getFloat("glow", 1.0f), 0.3f, 2.5f);
             particleDensity = clamp(p.getFloat("density", 1.0f), 0.2f, 2.0f);
 
+            audioReactive = p.getBoolean("audioReactive", false);
             subliminalEnabled = p.getBoolean("subliminalResonance", true);
             lastPartnerPulseMs = p.getLong("partnerPulseTs", 0L);
             partnerPulseIntensity = clamp(p.getFloat("partnerPulseStrength", 0.0f), 0.0f, 1.0f);
 
-            // Parse sanitized souls payload
             String soulsJson = p.getString("soulsJson", null);
             if (soulsJson != null && !soulsJson.isEmpty()) {
                 try {
@@ -196,6 +198,97 @@ public class SolsticeWallpaperService extends WallpaperService {
             }
 
             buildShaders();
+        }
+
+        private void startAudio() {
+            if (!audioReactive || recorder != null) {
+                return;
+            }
+            if (ContextCompat.checkSelfPermission(
+                    SolsticeWallpaperService.this, Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+                return;
+            }
+            AudioRecord rec = null;
+            try {
+                int min = AudioRecord.getMinBufferSize(
+                    SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+                if (min <= 0) {
+                    return;
+                }
+                rec = new AudioRecord(
+                    MediaRecorder.AudioSource.MIC,
+                    SAMPLE_RATE,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    Math.max(min, 2048));
+                if (rec.getState() != AudioRecord.STATE_INITIALIZED) {
+                    rec.release();
+                    return;
+                }
+                rec.startRecording();
+                if (rec.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
+                    rec.release();
+                    return;
+                }
+                recorder = rec;
+            } catch (Exception e) {
+                if (rec != null) {
+                    try {
+                        rec.release();
+                    } catch (Exception ignored) {
+                        // Already released.
+                    }
+                }
+                recorder = null;
+            }
+        }
+
+        private void stopAudio() {
+            AudioRecord rec = recorder;
+            recorder = null;
+            level = 0f;
+            if (rec == null) {
+                return;
+            }
+            try {
+                rec.stop();
+            } catch (Exception ignored) {
+                // Not recording.
+            }
+            try {
+                rec.release();
+            } catch (Exception ignored) {
+                // Already released.
+            }
+        }
+
+        private void readAudioLevel() {
+            AudioRecord rec = recorder;
+            if (rec == null) {
+                return;
+            }
+            int n;
+            try {
+                n = rec.read(audioBuf, 0, audioBuf.length);
+            } catch (Exception e) {
+                stopAudio();
+                return;
+            }
+            if (n > 0) {
+                double sum = 0.0;
+                for (int i = 0; i < n; i++) {
+                    double s = audioBuf[i] / 32768.0;
+                    sum += s * s;
+                }
+                float rms = (float) Math.sqrt(sum / n);
+                float target = clamp(rms * 6f, 0f, 1f);
+                level = level * 0.7f + target * 0.3f;
+            } else if (n < 0) {
+                stopAudio();
+            } else {
+                level *= 0.9f;
+            }
         }
 
         private void buildShaders() {
@@ -265,7 +358,14 @@ public class SolsticeWallpaperService extends WallpaperService {
             handler.removeCallbacks(frameRunner);
             if (visible) {
                 loadSanitizedConfig();
+                if (audioReactive) {
+                    startAudio();
+                } else {
+                    stopAudio();
+                }
                 handler.post(frameRunner);
+            } else {
+                stopAudio();
             }
         }
 
@@ -274,22 +374,25 @@ public class SolsticeWallpaperService extends WallpaperService {
             super.onSurfaceDestroyed(holder);
             isVisible = false;
             handler.removeCallbacks(frameRunner);
+            stopAudio();
         }
 
         @Override
         public void onDestroy() {
             isVisible = false;
             handler.removeCallbacks(frameRunner);
+            stopAudio();
             super.onDestroy();
         }
 
         private void drawFrame() {
             if (!isVisible) return;
 
+            readAudioLevel();
+
             SurfaceHolder holder = getSurfaceHolder();
             Canvas canvas = null;
 
-            // Prefer hardware-accelerated GPU canvas
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     canvas = holder.lockHardwareCanvas();
@@ -318,9 +421,6 @@ public class SolsticeWallpaperService extends WallpaperService {
             }
         }
 
-        /**
-         * Pure zero-allocation rendering pass.
-         */
         private void renderFrame(Canvas canvas) {
             float t = (SystemClock.uptimeMillis() - startUptimeMs) / 1000f * animationSpeed;
             float w = width;
@@ -329,41 +429,38 @@ public class SolsticeWallpaperService extends WallpaperService {
             float cx = w * 0.5f;
             float cy = h * 0.43f;
 
-            // Calculate subliminal exponential decay curve from partner signal
             float subliminalFade = 0.0f;
             if (subliminalEnabled && lastPartnerPulseMs > 0) {
                 long elapsedMs = System.currentTimeMillis() - lastPartnerPulseMs;
-                if (elapsedMs < 45000L) {
-                    // Half-life exponential decay: e^(-dt / 12s)
+                if (elapsedMs >= 0 && elapsedMs < 45000L) {
                     subliminalFade = (float) Math.exp(-elapsedMs / 12000.0) * partnerPulseIntensity;
                 }
             }
 
-            float basePulse = 1f + 0.035f * (float) Math.sin(t * 1.05f) + subliminalFade * 0.18f;
+            float basePulse = 1f + 0.035f * (float) Math.sin(t * 1.05f)
+                + subliminalFade * 0.18f + level * 0.06f;
 
-            // 1. Deep Sky Obsidian Gradient
             fillPaint.setShader(skyGradientShader);
             fillPaint.setAlpha(255);
             canvas.drawRect(0f, 0f, w, h, fillPaint);
 
-            // 2. Ambient Central Radiant Aura
             fillPaint.setShader(glowRadialShader);
-            float glowAlphaNorm = clamp((0.44f + 0.18f * (float) Math.sin(t * 0.85f) + subliminalFade * 0.45f) * glowIntensity, 0f, 1f);
+            float glowAlphaNorm = clamp(
+                (0.44f + 0.18f * (float) Math.sin(t * 0.85f) + subliminalFade * 0.45f + level * 0.4f)
+                    * glowIntensity, 0f, 1f);
             fillPaint.setAlpha((int) (glowAlphaNorm * 255f));
             canvas.drawRect(0f, 0f, w, h, fillPaint);
             fillPaint.setShader(null);
 
-            // 3. Floating Ambient Particles (Iterated directly from primitive array)
             int activeParticleCount = (int) (MAX_PARTICLES * clamp(particleDensity * 0.65f, 0.2f, 1f));
             for (int i = 0; i < activeParticleCount; i++) {
                 float curY = ((partY[i] - t * partVy[i]) % 1f + 1f) % 1f;
                 float curX = partX[i] + (float) Math.sin(t * 0.4f + partPhase[i]) * 0.02f;
                 fillPaint.setColor(i % 2 == 0 ? secondary : accent);
-                fillPaint.setAlpha((int) (45f + 110f * (float) Math.sin(t * 1.5f + partPhase[i])));
+                fillPaint.setAlpha((int) clamp(45f + 110f * (float) Math.sin(t * 1.5f + partPhase[i]), 0f, 255f));
                 canvas.drawCircle(curX * w, curY * h, partSize[i] * (min / 520f), fillPaint);
             }
 
-            // 4. Harmonic Wave Rings (Zero allocation: ringPath reset & reused)
             for (int r = 0; r < RING_COUNT; r++) {
                 float ringRad = min * (0.24f + r * 0.095f) * basePulse;
                 int ringColor = (r % 2 == 0) ? accent : secondary;
@@ -372,7 +469,7 @@ public class SolsticeWallpaperService extends WallpaperService {
                 strokePaint.setStrokeWidth(r == 0 ? Math.max(2f, min * 0.0035f) : Math.max(1.1f, min * 0.002f));
 
                 ringPath.reset();
-                float harmonicPerturbation = (min * 0.011f) + (min * 0.016f * subliminalFade);
+                float harmonicPerturbation = (min * 0.011f) + (min * 0.016f * subliminalFade) + (min * 0.012f * level);
                 for (int i = 0; i <= RING_STEPS; i++) {
                     double a = (i / (double) RING_STEPS) * Math.PI * 2.0;
                     double wobble = Math.sin(a * 3.0 + t * 0.95 + r * 1.15) * harmonicPerturbation;
@@ -385,7 +482,6 @@ public class SolsticeWallpaperService extends WallpaperService {
                 canvas.drawPath(ringPath, strokePaint);
             }
 
-            // 5. Orbiting Soul Nodes & Energy Filaments
             float orbitRx = w * 0.34f;
             float orbitRy = h * 0.19f;
             for (int i = 0; i < activeSoulCount; i++) {
@@ -397,23 +493,20 @@ public class SolsticeWallpaperService extends WallpaperService {
 
                 int nodeCol = soulColors[i];
 
-                // Connecting filament to central lotus core
                 strokePaint.setColor(nodeCol);
-                strokePaint.setAlpha((int) (0.32f * glowIntensity * 255f));
+                strokePaint.setAlpha((int) (clamp(0.32f * glowIntensity, 0f, 1f) * 255f));
                 strokePaint.setStrokeWidth(Math.max(1.2f, min * 0.0022f));
                 canvas.drawLine(sx, sy, cx, cy, strokePaint);
 
-                // Subliminal photon burst along partner's filament
                 if (i == 1 && subliminalFade > 0.04f) {
                     float waveFraction = (t * 2.2f) % 1.0f;
                     float waveX = cx + (sx - cx) * waveFraction;
                     float waveY = cy + (sy - cy) * waveFraction;
                     fillPaint.setColor(Color.WHITE);
-                    fillPaint.setAlpha((int) (180f * subliminalFade));
+                    fillPaint.setAlpha((int) clamp(180f * subliminalFade, 0f, 255f));
                     canvas.drawCircle(waveX, waveY, Math.max(2.5f, min * 0.007f), fillPaint);
                 }
 
-                // Node aura
                 fillPaint.setColor(nodeCol);
                 float nodeRadius = Math.max(5.5f, min * 0.013f);
                 if (i == 1 && subliminalFade > 0.05f) {
@@ -422,11 +515,9 @@ public class SolsticeWallpaperService extends WallpaperService {
                 fillPaint.setAlpha(235);
                 canvas.drawCircle(sx, sy, nodeRadius, fillPaint);
 
-                // Diffuse aura halo
-                fillPaint.setAlpha((int) (65f + 120f * (i == 1 ? subliminalFade : 0f)));
+                fillPaint.setAlpha((int) clamp(65f + 120f * (i == 1 ? subliminalFade : 0f), 0f, 255f));
                 canvas.drawCircle(sx, sy, nodeRadius * 2.4f, fillPaint);
 
-                // Pill label badge
                 float badgeW = Math.max(50f, min * 0.115f);
                 float badgeH = Math.max(17f, min * 0.038f);
                 badgeRect.set(sx - badgeW * 0.5f, sy + nodeRadius + 5f, sx + badgeW * 0.5f, sy + nodeRadius + 5f + badgeH);
@@ -444,10 +535,8 @@ public class SolsticeWallpaperService extends WallpaperService {
                 canvas.drawText(soulLabels[i], sx, sy + nodeRadius + 5f + badgeH * 0.72f, textPaint);
             }
 
-            // 6. Sacred Geometry Blooming Lotus Mandala
             renderLotusGeometry(canvas, cx, cy, min * 0.175f * basePulse, t);
 
-            // 7. Interactive Touch Ripples (Zero allocation: primitive parallel arrays)
             for (int r = 0; r < MAX_RIPPLES; r++) {
                 if (!ripActive[r]) continue;
                 ripAge[r] += 0.016f;
@@ -463,26 +552,21 @@ public class SolsticeWallpaperService extends WallpaperService {
                 canvas.drawCircle(ripX[r], ripY[r], radius, strokePaint);
             }
 
-            // 8. Soft Edge Obsidian Vignette
             fillPaint.setShader(vignetteShader);
             fillPaint.setAlpha(255);
             canvas.drawRect(0f, 0f, w, h, fillPaint);
             fillPaint.setShader(null);
         }
 
-        /**
-         * Reusable geometric lotus rendering (Zero per-frame allocations).
-         */
         private void renderLotusGeometry(Canvas canvas, float cx, float cy, float r, float t) {
+            float g = clamp(glowIntensity, 0f, 1.5f);
             canvas.save();
             canvas.translate(cx, cy);
 
-            // Radiant inner orb
             fillPaint.setColor(accent);
-            fillPaint.setAlpha((int) (0.32f * glowIntensity * 255f));
+            fillPaint.setAlpha((int) (clamp(0.32f * g, 0f, 1f) * 255f));
             canvas.drawCircle(0f, 0f, r * 0.82f, fillPaint);
 
-            // Rotating 8-petal lotus
             canvas.save();
             canvas.rotate(t * 12f);
             float stepAngle = 360f / LOTUS_PETALS;
@@ -497,11 +581,11 @@ public class SolsticeWallpaperService extends WallpaperService {
                 petalPath.close();
 
                 fillPaint.setColor(i % 2 == 0 ? accent : secondary);
-                fillPaint.setAlpha((int) (0.22f * glowIntensity * 255f));
+                fillPaint.setAlpha((int) (clamp(0.22f * g, 0f, 1f) * 255f));
                 canvas.drawPath(petalPath, fillPaint);
 
                 strokePaint.setColor(Color.WHITE);
-                strokePaint.setAlpha((int) (0.78f * glowIntensity * 255f));
+                strokePaint.setAlpha((int) (clamp(0.78f * g, 0f, 1f) * 255f));
                 strokePaint.setStrokeWidth(Math.max(1.4f, r * 0.014f));
                 canvas.drawPath(petalPath, strokePaint);
 
@@ -509,7 +593,6 @@ public class SolsticeWallpaperService extends WallpaperService {
             }
             canvas.restore();
 
-            // Counter-rotating inner 8-point geometric star
             canvas.save();
             canvas.rotate(-t * 22f);
             starPath.reset();
@@ -530,7 +613,6 @@ public class SolsticeWallpaperService extends WallpaperService {
             canvas.drawPath(starPath, strokePaint);
             canvas.restore();
 
-            // Luminous heart point
             fillPaint.setColor(Color.WHITE);
             fillPaint.setAlpha(245);
             canvas.drawCircle(0f, 0f, r * 0.08f, fillPaint);
