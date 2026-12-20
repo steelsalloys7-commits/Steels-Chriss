@@ -49,6 +49,22 @@
           "type": "number",
           "description": "Central mandala sway intensity (0.0 to 1.5)."
         },
+        "particleDensity": {
+          "type": "number",
+          "description": "Atmosphere particle density multiplier (0.2 to 2.0)."
+        },
+        "horizonHaze": {
+          "type": "number",
+          "description": "Atmospheric horizon mist intensity (0.0 to 1.0)."
+        },
+        "ribbonIntensity": {
+          "type": "number",
+          "description": "Sky energy ribbon intensity (0.0 to 1.5)."
+        },
+        "vignetteDepth": {
+          "type": "number",
+          "description": "Radial edge vignette darkness (0.0 to 1.0)."
+        },
         "soulsCount": {
           "type": "integer",
           "description": "Number of blending soul silhouettes (1 to 4)."
@@ -77,6 +93,10 @@
           "type": "array",
           "description": "Bounded list of up to 12 love story chapters (maps with id, order, title, text, link)."
         },
+        "bond": {
+          "type": "object",
+          "description": "Optional compact personality bond metadata (title, date, vow, emblemMode excluding photo, interests up to 6, souls 1 to 4 with label and hex aura color). Uploaded photos remain strictly local."
+        },
         "deviceLabel": {
           "type": "string",
           "minLength": 1,
@@ -102,6 +122,10 @@
         "snowSpeed",
         "glowIntensity",
         "mandalaDrift",
+        "particleDensity",
+        "horizonHaze",
+        "ribbonIntensity",
+        "vignetteDepth",
         "soulsCount",
         "showSpectrum",
         "showMandala",
@@ -163,6 +187,18 @@
         "mandalaDrift": {
           "type": "number"
         },
+        "particleDensity": {
+          "type": "number"
+        },
+        "horizonHaze": {
+          "type": "number"
+        },
+        "ribbonIntensity": {
+          "type": "number"
+        },
+        "vignetteDepth": {
+          "type": "number"
+        },
         "soulsCount": {
           "type": "integer"
         },
@@ -184,6 +220,10 @@
         "chapters": {
           "type": "array"
         },
+        "bond": {
+          "type": "object",
+          "description": "Optional compact bond metadata (excludes uploaded local photos)."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -202,6 +242,10 @@
         "snowSpeed",
         "glowIntensity",
         "mandalaDrift",
+        "particleDensity",
+        "horizonHaze",
+        "ribbonIntensity",
+        "vignetteDepth",
         "soulsCount",
         "showSpectrum",
         "showMandala",

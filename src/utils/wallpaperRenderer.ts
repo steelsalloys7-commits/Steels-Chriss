@@ -62,9 +62,9 @@ export function createSceneState(seed = 2026): SceneState {
   const rand = seededRandom(seed);
 
   const layersConfig = [
-    {count: 52, speed: 0.055, drift: 0.018, radius: 1.25, alpha: 0.36},
-    {count: 42, speed: 0.115, drift: 0.032, radius: 1.9, alpha: 0.62},
-    {count: 28, speed: 0.195, drift: 0.052, radius: 2.75, alpha: 0.88},
+    {count: 72, speed: 0.055, drift: 0.018, radius: 1.25, alpha: 0.36},
+    {count: 58, speed: 0.115, drift: 0.032, radius: 1.9, alpha: 0.62},
+    {count: 40, speed: 0.195, drift: 0.052, radius: 2.75, alpha: 0.88},
   ];
 
   const particles: ParticleLayer[] = layersConfig.map((cfg) => ({
@@ -154,10 +154,12 @@ function getOrBuildBackground(
   horizonY: number,
   mandalaRadius: number,
   mood: MoodPreset,
-  glow: number
+  glow: number,
+  horizonHaze: number,
+  vignetteDepth: number
 ): HTMLCanvasElement | null {
   if (typeof document === 'undefined') return null;
-  const key = `${width}x${height}:${mood.id}:${glow.toFixed(1)}`;
+  const key = `${width}x${height}:${mood.id}:${glow.toFixed(1)}:${horizonHaze.toFixed(2)}:${vignetteDepth.toFixed(2)}`;
   if (state.bgCache && state.bgCacheKey === key) {
     return state.bgCache;
   }
@@ -191,18 +193,38 @@ function getOrBuildBackground(
   octx.fillStyle = atmo;
   octx.fillRect(0, 0, width, height);
 
-  const vig = octx.createRadialGradient(
-    cx,
-    height * 0.48,
-    Math.min(width, height) * 0.28,
-    cx,
-    height * 0.5,
-    Math.max(width, height) * 0.78
-  );
-  vig.addColorStop(0, 'rgba(2,3,10,0)');
-  vig.addColorStop(1, 'rgba(2,3,10,0.55)');
-  octx.fillStyle = vig;
-  octx.fillRect(0, 0, width, height);
+  if (horizonHaze > 0.01) {
+    const bandHalf = Math.max(60, height * 0.18);
+    const haze = octx.createLinearGradient(
+      0,
+      horizonY - bandHalf,
+      0,
+      horizonY + bandHalf * 0.75
+    );
+    haze.addColorStop(0, 'rgba(0,0,0,0)');
+    haze.addColorStop(
+      0.56,
+      sampleMoodColor(mood, 0.18, Math.min(0.45, 0.34 * horizonHaze))
+    );
+    haze.addColorStop(1, 'rgba(0,0,0,0)');
+    octx.fillStyle = haze;
+    octx.fillRect(0, horizonY - bandHalf, width, bandHalf * 1.75);
+  }
+
+  if (vignetteDepth > 0.01) {
+    const vig = octx.createRadialGradient(
+      cx,
+      height * 0.48,
+      Math.min(width, height) * 0.26,
+      cx,
+      height * 0.5,
+      Math.max(width, height) * 0.78
+    );
+    vig.addColorStop(0, 'rgba(2,3,10,0)');
+    vig.addColorStop(1, `rgba(2,3,10,${Math.min(0.92, vignetteDepth * 0.92).toFixed(3)})`);
+    octx.fillStyle = vig;
+    octx.fillRect(0, 0, width, height);
+  }
 
   state.bgCache = off;
   state.bgCacheKey = key;
@@ -240,7 +262,9 @@ export function renderWallpaperFrame(
     horizonY,
     mandalaRadius,
     mood,
-    glow
+    glow,
+    settings.horizonHaze,
+    settings.vignetteDepth
   );
   if (cachedBg) {
     ctx.drawImage(cachedBg, 0, 0);
@@ -271,10 +295,29 @@ export function renderWallpaperFrame(
   }
 
   // 4. Far particle layer
-  drawParticleLayer(ctx, state.particles[0], width, height, scale, mood, elapsed);
+  drawParticleLayer(
+    ctx,
+    state.particles[0],
+    width,
+    height,
+    scale,
+    mood,
+    elapsed,
+    settings.particleDensity
+  );
 
   // 5. Flowing sky energy ribbons
-  drawSkyRibbons(ctx, width, horizonY, scale, mood, phase, t, glow);
+  drawSkyRibbons(
+    ctx,
+    width,
+    horizonY,
+    scale,
+    mood,
+    phase,
+    t,
+    glow,
+    settings.ribbonIntensity
+  );
 
   // 6. Central aura rings, radial spectrum, and two-bird mandala
   drawAuraAndMandala(
@@ -336,7 +379,16 @@ export function renderWallpaperFrame(
   );
 
   // 10. Mid particle layer
-  drawParticleLayer(ctx, state.particles[1], width, height, scale, mood, elapsed);
+  drawParticleLayer(
+    ctx,
+    state.particles[1],
+    width,
+    height,
+    scale,
+    mood,
+    elapsed,
+    settings.particleDensity
+  );
 
   // 11. Streetlamps / lanterns and blending soul silhouettes
   drawForegroundElements(
@@ -352,7 +404,16 @@ export function renderWallpaperFrame(
   );
 
   // 12. Near particle layer
-  drawParticleLayer(ctx, state.particles[2], width, height, scale, mood, elapsed);
+  drawParticleLayer(
+    ctx,
+    state.particles[2],
+    width,
+    height,
+    scale,
+    mood,
+    elapsed,
+    settings.particleDensity
+  );
 }
 
 function drawSkyRibbons(
@@ -363,14 +424,21 @@ function drawSkyRibbons(
   mood: MoodPreset,
   phase: number,
   t: number,
-  glow: number
+  glow: number,
+  ribbonIntensity: number
 ): void {
+  if (ribbonIntensity <= 0.01) return;
   const ribbonBaseY = horizonY * 0.79;
   const step = Math.max(24, Math.round(width / 32));
+  const strength = Math.min(1.5, ribbonIntensity);
 
   for (let k = 0; k < 3; k++) {
-    ctx.strokeStyle = sampleMoodColor(mood, t + k / 3, 0.22 * glow);
-    ctx.lineWidth = 7 * scale;
+    ctx.strokeStyle = sampleMoodColor(
+      mood,
+      t + k / 3,
+      Math.min(0.75, 0.22 * glow * strength)
+    );
+    ctx.lineWidth = (5.2 + 2.4 * strength) * scale;
     ctx.beginPath();
     for (let x = 0; x <= width + step; x += step) {
       const y =
@@ -1128,13 +1196,19 @@ function drawParticleLayer(
   height: number,
   scale: number,
   mood: MoodPreset,
-  elapsed: number
+  elapsed: number,
+  density: number
 ): void {
   const isPetal = mood.particleStyle === 'petal';
   const isEmber = mood.particleStyle === 'ember';
   const isStardust = mood.particleStyle === 'stardust';
+  const activeCount = Math.max(
+    1,
+    Math.min(layer.items.length, Math.round(layer.items.length * (density / 2)))
+  );
 
-  for (const p of layer.items) {
+  for (let i = 0; i < activeCount; i++) {
+    const p = layer.items[i];
     const px = p.x * width;
     const py = p.y * height;
     const r = layer.radius * p.sizeJitter * scale;

@@ -31,6 +31,10 @@ test('clampSettings bounds numeric fields and falls back on invalid IDs', () => 
     animationSpeed: 99,
     snowSpeed: -5,
     glowIntensity: 0.01,
+    particleDensity: 5,
+    horizonHaze: -1,
+    ribbonIntensity: 3.5,
+    vignetteDepth: 2.2,
     soulsCount: 10,
     storySeconds: 2,
   });
@@ -39,6 +43,10 @@ test('clampSettings bounds numeric fields and falls back on invalid IDs', () => 
   assert.equal(sanitized.animationSpeed, 3.0);
   assert.equal(sanitized.snowSpeed, 0.2);
   assert.equal(sanitized.glowIntensity, 0.3);
+  assert.equal(sanitized.particleDensity, 2.0);
+  assert.equal(sanitized.horizonHaze, 0);
+  assert.equal(sanitized.ribbonIntensity, 1.5);
+  assert.equal(sanitized.vignetteDepth, 1);
   assert.equal(sanitized.soulsCount, 4);
   assert.equal(sanitized.storySeconds, 4);
 });

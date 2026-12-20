@@ -1,6 +1,10 @@
 import React, {useState} from 'react';
 import {Download, Film, Image as ImageIcon, Smartphone} from 'lucide-react';
-import type {ExportFormatId, WallpaperSettings} from '../types/wallpaper';
+import type {
+  BondProfile,
+  ExportFormatId,
+  WallpaperSettings,
+} from '../types/wallpaper';
 import {
   exportWallpaperPng,
   exportWallpaperVideo,
@@ -10,10 +14,17 @@ import {PWAInstallButton} from './PWAInstallButton';
 
 interface ExportTabProps {
   settings: WallpaperSettings;
+  bondProfile: BondProfile;
+  emblemDataUrl: string | null;
   accentHex: string;
 }
 
-export const ExportTab: React.FC<ExportTabProps> = ({settings, accentHex}) => {
+export const ExportTab: React.FC<ExportTabProps> = ({
+  settings,
+  bondProfile,
+  emblemDataUrl,
+  accentHex,
+}) => {
   const [exportingPng, setExportingPng] = useState<ExportFormatId | null>(null);
   const [recording, setRecording] = useState(false);
   const [recordProgress, setRecordProgress] = useState(0);
@@ -29,7 +40,12 @@ export const ExportTab: React.FC<ExportTabProps> = ({settings, accentHex}) => {
     setStatusMessage(null);
     setExportingPng(formatId);
     try {
-      const filename = await exportWallpaperPng(formatId, settings);
+      const filename = await exportWallpaperPng(
+        formatId,
+        settings,
+        bondProfile,
+        emblemDataUrl
+      );
       setStatusMessage(`Saved ${filename}`);
     } catch (err) {
       setErrorMessage(
@@ -49,6 +65,8 @@ export const ExportTab: React.FC<ExportTabProps> = ({settings, accentHex}) => {
       const filename = await exportWallpaperVideo({
         formatId: videoAspect,
         settings,
+        bondProfile,
+        emblemDataUrl,
         durationSeconds: videoDuration,
         onProgress: setRecordProgress,
       });

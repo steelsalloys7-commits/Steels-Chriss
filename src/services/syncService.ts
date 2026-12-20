@@ -14,7 +14,11 @@ import {
   googleProvider,
   handleFirestoreError,
 } from '../lib/firebase';
-import type {StoryChapter, WallpaperSettings} from '../types/wallpaper';
+import type {
+  BondProfile,
+  StoryChapter,
+  WallpaperSettings,
+} from '../types/wallpaper';
 import {
   buildSyncablePayload,
   detectDeviceLabel,
@@ -22,11 +26,16 @@ import {
   isValidShareCodeFormat,
   normalizeShareCode,
 } from '../utils/syncLogic';
-import {clampSettings} from '../utils/wallpaperMath';
+import {
+  sanitizeBondForSync,
+  upgradeAnySchemaToV2,
+  type SyncableBondMeta,
+} from '../utils/syncSchema';
 
 export interface SyncedWallpaperRecord {
   settings: Partial<WallpaperSettings>;
   chapters: StoryChapter[];
+  bond?: SyncableBondMeta;
   deviceLabel?: string;
   updatedAtMs?: number;
 }
@@ -41,6 +50,18 @@ export async function signOutAccount(): Promise<void> {
 
 function getPersonalSyncPath(uid: string): string {
   return `users/${uid}/wallpaperSync/current`;
+}
+
+function parseRemoteSettings(data: Record<string, unknown>): WallpaperSettings {
+  return upgradeAnySchemaToV2(data);
+}
+
+function parseRemoteBond(
+  data: Record<string, unknown>
+): SyncableBondMeta | undefined {
+  const raw = data.bond;
+  if (!raw || typeof raw !== 'object') return undefined;
+  return sanitizeBondForSync(raw as Partial<SyncableBondMeta>) ?? undefined;
 }
 
 export function subscribePersonalSync(
@@ -60,21 +81,9 @@ export function subscribePersonalSync(
           ? (data.updatedAt.toMillis() as number)
           : undefined;
       onRemoteUpdate({
-        settings: clampSettings({
-          moodId: data.moodId,
-          scapeId: data.scapeId,
-          animationSpeed: data.animationSpeed,
-          snowSpeed: data.snowSpeed,
-          glowIntensity: data.glowIntensity,
-          mandalaDrift: data.mandalaDrift,
-          soulsCount: data.soulsCount,
-          showSpectrum: data.showSpectrum,
-          showMandala: data.showMandala,
-          storyEnabled: data.storyEnabled,
-          storySeconds: data.storySeconds,
-          clockOverlay: data.clockOverlay,
-        }),
+        settings: parseRemoteSettings(data),
         chapters: Array.isArray(data.chapters) ? data.chapters : [],
+        bond: parseRemoteBond(data),
         deviceLabel: typeof data.deviceLabel === 'string' ? data.deviceLabel : undefined,
         updatedAtMs,
       });
@@ -93,11 +102,12 @@ export function subscribePersonalSync(
 export async function pushPersonalSync(
   uid: string,
   settings: WallpaperSettings,
-  chapters: StoryChapter[]
+  chapters: StoryChapter[],
+  bond?: BondProfile | null
 ): Promise<void> {
   const path = getPersonalSyncPath(uid);
   const docRef = doc(db, 'users', uid, 'wallpaperSync', 'current');
-  const payload = buildSyncablePayload(settings, chapters);
+  const payload = buildSyncablePayload(settings, chapters, bond);
   const deviceLabel = detectDeviceLabel(
     typeof navigator !== 'undefined' ? navigator.userAgent : ''
   );
@@ -139,21 +149,9 @@ export async function pullPersonalSync(
     if (!snap.exists()) return null;
     const data = snap.data();
     return {
-      settings: clampSettings({
-        moodId: data.moodId,
-        scapeId: data.scapeId,
-        animationSpeed: data.animationSpeed,
-        snowSpeed: data.snowSpeed,
-        glowIntensity: data.glowIntensity,
-        mandalaDrift: data.mandalaDrift,
-        soulsCount: data.soulsCount,
-        showSpectrum: data.showSpectrum,
-        showMandala: data.showMandala,
-        storyEnabled: data.storyEnabled,
-        storySeconds: data.storySeconds,
-        clockOverlay: data.clockOverlay,
-      }),
+      settings: parseRemoteSettings(data),
       chapters: Array.isArray(data.chapters) ? data.chapters : [],
+      bond: parseRemoteBond(data),
       deviceLabel: typeof data.deviceLabel === 'string' ? data.deviceLabel : undefined,
       updatedAtMs:
         data.updatedAt && typeof data.updatedAt.toMillis === 'function'
@@ -169,11 +167,12 @@ export async function publishSharedPreset(
   uid: string,
   label: string,
   settings: WallpaperSettings,
-  chapters: StoryChapter[]
+  chapters: StoryChapter[],
+  bond?: BondProfile | null
 ): Promise<string> {
   const shareCode = generateShareCode(8);
   const path = `sharedPresets/${shareCode}`;
-  const payload = buildSyncablePayload(settings, chapters);
+  const payload = buildSyncablePayload(settings, chapters, bond);
   const safeLabel = label.trim().slice(0, 48) || 'Solstice Wallpaper';
 
   try {
@@ -205,21 +204,9 @@ export async function fetchSharedPreset(
     return {
       code,
       label: typeof data.label === 'string' ? data.label : 'Shared Preset',
-      settings: clampSettings({
-        moodId: data.moodId,
-        scapeId: data.scapeId,
-        animationSpeed: data.animationSpeed,
-        snowSpeed: data.snowSpeed,
-        glowIntensity: data.glowIntensity,
-        mandalaDrift: data.mandalaDrift,
-        soulsCount: data.soulsCount,
-        showSpectrum: data.showSpectrum,
-        showMandala: data.showMandala,
-        storyEnabled: data.storyEnabled,
-        storySeconds: data.storySeconds,
-        clockOverlay: data.clockOverlay,
-      }),
+      settings: parseRemoteSettings(data),
       chapters: Array.isArray(data.chapters) ? data.chapters : [],
+      bond: parseRemoteBond(data),
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);

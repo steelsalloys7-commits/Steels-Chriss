@@ -11,6 +11,33 @@ export type ScapeId =
   | 'alpine-pass'
   | 'coastal-lighthouse';
 
+export type FieldModeId =
+  | 'harmonic-rings'
+  | 'prism-constellation'
+  | 'silk-wavefield'
+  | 'sacred-lattice';
+
+export type EnergyStateId =
+  | 'harmony'
+  | 'spark'
+  | 'sanctuary'
+  | 'rising'
+  | 'stillness';
+
+export type EmblemMode = 'geometry' | 'photo' | 'mandala';
+
+export type InterestSymbolId =
+  | 'music'
+  | 'travel'
+  | 'art'
+  | 'nature'
+  | 'books'
+  | 'stars'
+  | 'coffee'
+  | 'camera'
+  | 'fitness'
+  | 'gaming';
+
 export type ExportFormatId =
   | '4k-portrait'
   | '4k-landscape'
@@ -21,6 +48,50 @@ export interface RgbTuple {
   r: number;
   g: number;
   b: number;
+}
+
+export interface SoulNode {
+  id: string;
+  label: string;
+  color: string; // #rrggbb
+}
+
+export interface BondProfile {
+  id: string;
+  title: string;
+  date: string; // optional YYYY-MM-DD
+  vow: string;
+  emblemMode: EmblemMode;
+  energyState: EnergyStateId;
+  fieldMode: FieldModeId;
+  interests: InterestSymbolId[]; // max 6
+  souls: SoulNode[]; // 1 to 4
+  updatedAtMs: number;
+}
+
+export interface EnergyStatePreset {
+  id: EnergyStateId;
+  name: string;
+  subtitle: string;
+  orbitSpeed: number;
+  waveHarmonic: number;
+  rippleSpeed: number;
+  glowMultiplier: number;
+  skyTop: string;
+  skyMid: string;
+  skyBottom: string;
+  linkedMoodId: MoodId;
+}
+
+export interface FieldModePreset {
+  id: FieldModeId;
+  name: string;
+  detail: string;
+}
+
+export interface InterestSymbolDef {
+  id: InterestSymbolId;
+  label: string;
 }
 
 export interface MoodPreset {
@@ -61,10 +132,16 @@ export interface StoryChapter {
 export interface WallpaperSettings {
   moodId: MoodId;
   scapeId: ScapeId;
+  fieldMode: FieldModeId;
+  energyState: EnergyStateId;
   animationSpeed: number; // 0.2 - 3.0
   snowSpeed: number; // 0.2 - 3.0
   glowIntensity: number; // 0.3 - 2.0
   mandalaDrift: number; // 0.0 - 1.5
+  particleDensity: number; // 0.2 - 2.0
+  horizonHaze: number; // 0.0 - 1.0
+  ribbonIntensity: number; // 0.0 - 1.5
+  vignetteDepth: number; // 0.0 - 1.0
   soulsCount: number; // 1 - 4
   audioReactive: boolean;
   showSpectrum: boolean;
@@ -86,4 +163,15 @@ export interface ExportDimensions {
   width: number;
   height: number;
   aspect: 'portrait' | 'landscape';
+}
+
+export interface TouchRipple {
+  active: boolean;
+  x: number; // normalized 0..1
+  y: number; // normalized 0..1
+  age: number;
+  maxAge: number;
+  maxRadiusFactor: number;
+  colorRgb: string; // "r,g,b"
+  strength: number;
 }

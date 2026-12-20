@@ -6,6 +6,7 @@ import type {
   StoryChapter,
   WallpaperSettings,
 } from '../types/wallpaper';
+import {ENERGY_STATE_MAP, FIELD_MODE_MAP} from './bondLogic';
 import {
   DEFAULT_SETTINGS,
   EXPORT_FORMATS,
@@ -65,9 +66,21 @@ export function clampSettings(
       ? input.scapeId
       : DEFAULT_SETTINGS.scapeId;
 
+  const fieldMode =
+    input.fieldMode && input.fieldMode in FIELD_MODE_MAP
+      ? input.fieldMode
+      : DEFAULT_SETTINGS.fieldMode;
+
+  const energyState =
+    input.energyState && input.energyState in ENERGY_STATE_MAP
+      ? input.energyState
+      : DEFAULT_SETTINGS.energyState;
+
   return {
     moodId,
     scapeId,
+    fieldMode,
+    energyState,
     animationSpeed: Number(
       clamp(
         typeof input.animationSpeed === 'number'
@@ -102,6 +115,42 @@ export function clampSettings(
           : DEFAULT_SETTINGS.mandalaDrift,
         0,
         1.5
+      ).toFixed(2)
+    ),
+    particleDensity: Number(
+      clamp(
+        typeof input.particleDensity === 'number'
+          ? input.particleDensity
+          : DEFAULT_SETTINGS.particleDensity,
+        0.2,
+        2.0
+      ).toFixed(1)
+    ),
+    horizonHaze: Number(
+      clamp(
+        typeof input.horizonHaze === 'number'
+          ? input.horizonHaze
+          : DEFAULT_SETTINGS.horizonHaze,
+        0,
+        1.0
+      ).toFixed(2)
+    ),
+    ribbonIntensity: Number(
+      clamp(
+        typeof input.ribbonIntensity === 'number'
+          ? input.ribbonIntensity
+          : DEFAULT_SETTINGS.ribbonIntensity,
+        0,
+        1.5
+      ).toFixed(1)
+    ),
+    vignetteDepth: Number(
+      clamp(
+        typeof input.vignetteDepth === 'number'
+          ? input.vignetteDepth
+          : DEFAULT_SETTINGS.vignetteDepth,
+        0,
+        1.0
       ).toFixed(2)
     ),
     soulsCount: Math.round(

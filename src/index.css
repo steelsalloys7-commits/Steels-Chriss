@@ -75,12 +75,14 @@ input[type="range"].studio-slider::-moz-range-thumb {
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
 }
 
-/* Safe area padding utility for iOS notch/home bar */
+/* Safe area padding utility for Android Oreo, Galaxy A14, and iOS notch/home bar */
 .pb-safe {
+  padding-bottom: 0.75rem;
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
 
 .pt-safe {
+  padding-top: 0.75rem;
   padding-top: max(0.75rem, env(safe-area-inset-top));
 }
 

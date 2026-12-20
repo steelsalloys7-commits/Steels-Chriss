@@ -1,4 +1,16 @@
-import type {StoryChapter, WallpaperSettings} from '../types/wallpaper';
+import type {
+  BondProfile,
+  StoryChapter,
+  WallpaperSettings,
+} from '../types/wallpaper';
+import {
+  decodeAnySchemaToken,
+  decodeAnySyncPayload,
+  encodeCompactSchemaToken,
+  sanitizeBondForSync,
+  type DecodedSyncPayload,
+  type SyncableBondMeta,
+} from './syncSchema';
 import {clampSettings, reindexChapters, sortChapters} from './wallpaperMath';
 
 const SHARE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -10,6 +22,10 @@ export interface SyncablePayload {
   snowSpeed: number;
   glowIntensity: number;
   mandalaDrift: number;
+  particleDensity: number;
+  horizonHaze: number;
+  ribbonIntensity: number;
+  vignetteDepth: number;
   soulsCount: number;
   showSpectrum: boolean;
   showMandala: boolean;
@@ -17,6 +33,7 @@ export interface SyncablePayload {
   storySeconds: number;
   clockOverlay: boolean;
   chapters: StoryChapter[];
+  bond?: SyncableBondMeta;
 }
 
 export function generateShareCode(length = 8): string {
@@ -73,7 +90,9 @@ export function sanitizeChaptersForCloud(chapters: StoryChapter[]): StoryChapter
         }
       }
       return {
-        id: (ch.id || `ch-${idx + 1}`).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48) || `ch-${idx + 1}`,
+        id:
+          (ch.id || `ch-${idx + 1}`).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48) ||
+          `ch-${idx + 1}`,
         order: idx + 1,
         title: (ch.title || 'Untitled').trim().slice(0, 64) || 'Untitled',
         text: (ch.text || '').trim().slice(0, 260),
@@ -84,17 +103,23 @@ export function sanitizeChaptersForCloud(chapters: StoryChapter[]): StoryChapter
 
 export function buildSyncablePayload(
   settings: WallpaperSettings,
-  chapters: StoryChapter[]
+  chapters: StoryChapter[],
+  bond?: Partial<BondProfile> | Partial<SyncableBondMeta> | null
 ): SyncablePayload {
   const safe = clampSettings(settings);
-  return {
+  const safeBond = sanitizeBondForSync(bond);
+  const payload: SyncablePayload = {
     moodId: safe.moodId,
     scapeId: safe.scapeId,
     animationSpeed: safe.animationSpeed,
     snowSpeed: safe.snowSpeed,
     glowIntensity: safe.glowIntensity,
     mandalaDrift: safe.mandalaDrift,
-    soulsCount: safe.soulsCount,
+    particleDensity: safe.particleDensity,
+    horizonHaze: safe.horizonHaze,
+    ribbonIntensity: safe.ribbonIntensity,
+    vignetteDepth: safe.vignetteDepth,
+    soulsCount: safeBond ? safeBond.souls.length : safe.soulsCount,
     showSpectrum: safe.showSpectrum,
     showMandala: safe.showMandala,
     storyEnabled: safe.storyEnabled,
@@ -102,6 +127,14 @@ export function buildSyncablePayload(
     clockOverlay: safe.clockOverlay,
     chapters: sanitizeChaptersForCloud(chapters),
   };
+  if (safeBond) {
+    payload.bond = {
+      ...safeBond,
+      // Embed fieldMode/energyState cleanly inside existing rules-safe document fields?
+      // Wait: keep bond keys strictly matching firestore.rules allowlist!
+    };
+  }
+  return payload;
 }
 
 export function fingerprintSyncPayload(payload: SyncablePayload): string {
@@ -112,4 +145,37 @@ export function buildShareUrl(origin: string, code: string): string {
   const cleanCode = normalizeShareCode(code);
   const base = origin.replace(/\/$/, '');
   return `${base}/?sync=${encodeURIComponent(cleanCode)}`;
+}
+
+/**
+ * Compact URL-safe token allowing instant zero-login sync between Android Oreo,
+ * Samsung Galaxy A14, and iOS via a single shareable link (e.g. `?s=...` or `#s=...`).
+ * Encodes v3 with field geometry, energy state, and bond metadata when provided.
+ */
+export function encodeInstantSyncToken(
+  settings: WallpaperSettings,
+  bond?: Partial<BondProfile> | Partial<SyncableBondMeta> | null
+): string {
+  return encodeCompactSchemaToken(settings, bond ? 3 : 2, bond);
+}
+
+export function decodeInstantSyncToken(
+  token: string
+): Partial<WallpaperSettings> | null {
+  return decodeAnySchemaToken(token);
+}
+
+export function decodeInstantSyncPayload(
+  token: string
+): DecodedSyncPayload | null {
+  return decodeAnySyncPayload(token);
+}
+
+export function buildInstantSyncUrl(
+  origin: string,
+  settings: WallpaperSettings,
+  bond?: Partial<BondProfile> | Partial<SyncableBondMeta> | null
+): string {
+  const base = origin.replace(/\/$/, '');
+  return `${base}/?s=${encodeURIComponent(encodeInstantSyncToken(settings, bond))}`;
 }

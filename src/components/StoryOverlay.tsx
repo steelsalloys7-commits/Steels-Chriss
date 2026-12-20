@@ -1,6 +1,7 @@
 import React, {useEffect, useState} from 'react';
-import {ExternalLink} from 'lucide-react';
-import type {MoodPreset, StoryChapter} from '../types/wallpaper';
+import {Check, Copy, ExternalLink} from 'lucide-react';
+import type {BondProfile, MoodPreset, StoryChapter} from '../types/wallpaper';
+import {copyTextSafely, safeOpenExternalLink} from '../utils/platformLinks';
 import {calculateChapterProgress} from '../utils/wallpaperMath';
 
 interface StoryOverlayProps {
@@ -9,6 +10,7 @@ interface StoryOverlayProps {
   visible: boolean;
   secondsPerChapter: number;
   mood: MoodPreset;
+  bondProfile?: BondProfile;
   showClock: boolean;
   drawerOpen: boolean;
   zenMode: boolean;
@@ -21,6 +23,7 @@ export const StoryOverlay: React.FC<StoryOverlayProps> = ({
   visible,
   secondsPerChapter,
   mood,
+  bondProfile,
   showClock,
   drawerOpen,
   zenMode,
@@ -28,9 +31,11 @@ export const StoryOverlay: React.FC<StoryOverlayProps> = ({
 }) => {
   const [elapsed, setElapsed] = useState(0);
   const [nowText, setNowText] = useState('');
+  const [copiedLink, setCopiedLink] = useState(false);
 
   useEffect(() => {
     setElapsed(0);
+    setCopiedLink(false);
   }, [activeIndex, secondsPerChapter, visible]);
 
   useEffect(() => {
@@ -61,6 +66,24 @@ export const StoryOverlay: React.FC<StoryOverlayProps> = ({
 
   const chapter = chapters[activeIndex];
   const progress = calculateChapterProgress(elapsed, secondsPerChapter);
+
+  const handleOpenLink = async (e: React.MouseEvent, url: string) => {
+    e.stopPropagation();
+    const result = await safeOpenExternalLink(url);
+    if (result === 'copied') {
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 1800);
+    }
+  };
+
+  const handleCopyLink = async (e: React.MouseEvent, url: string) => {
+    e.stopPropagation();
+    const ok = await copyTextSafely(url);
+    if (ok) {
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 1800);
+    }
+  };
 
   return (
     <>
@@ -93,7 +116,9 @@ export const StoryOverlay: React.FC<StoryOverlayProps> = ({
                 Chapter {activeIndex + 1} of {chapters.length}
               </span>
               <span aria-hidden="true">·</span>
-              <span style={{color: mood.accentHex}}>Solstice Story</span>
+              <span style={{color: bondProfile?.souls[0]?.color ?? mood.accentHex}}>
+                {bondProfile?.title || 'Solstice Story'}
+              </span>
             </div>
 
             <h2
@@ -108,15 +133,40 @@ export const StoryOverlay: React.FC<StoryOverlayProps> = ({
             </p>
 
             {chapter.link && (
-              <a
-                href={chapter.link}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="pointer-events-auto mt-2.5 inline-flex items-center gap-1.5 text-xs font-medium text-slate-200 underline decoration-white/30 underline-offset-4 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-              >
-                <span>Read note</span>
-                <ExternalLink className="h-3 w-3" aria-hidden="true" />
-              </a>
+              <div className="pointer-events-auto mt-2.5 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={(e) => void handleOpenLink(e, chapter.link)}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-white/10 px-3 text-xs font-medium text-white transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white whitespace-nowrap"
+                >
+                  <span>Read note</span>
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => void handleCopyLink(e, chapter.link)}
+                  aria-label="Copy chapter link"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-white/[0.06] px-2.5 text-xs text-slate-200 transition-colors hover:bg-white/16 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white whitespace-nowrap"
+                >
+                  {copiedLink ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Copy</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
+
+            {bondProfile?.vow && (
+              <p className="mt-2 font-display text-sm italic text-slate-300/85">
+                “{bondProfile.vow}”
+              </p>
             )}
 
             <div className="mt-3.5 h-[2px] w-full overflow-hidden rounded-full bg-white/15">
@@ -124,7 +174,12 @@ export const StoryOverlay: React.FC<StoryOverlayProps> = ({
                 className="h-full transition-[width] duration-150 ease-linear"
                 style={{
                   width: `${progress}%`,
-                  background: `linear-gradient(90deg, ${mood.accentHex}, ${mood.secondaryHex})`,
+                  background: `linear-gradient(90deg, ${
+                    bondProfile?.souls[0]?.color ?? mood.accentHex
+                  }, ${
+                    bondProfile?.souls[bondProfile.souls.length - 1]?.color ??
+                    mood.secondaryHex
+                  })`,
                 }}
               />
             </div>

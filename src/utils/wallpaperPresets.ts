@@ -188,13 +188,26 @@ export const DEFAULT_CHAPTERS: StoryChapter[] = [
   },
 ];
 
+export const SPEED_PRESETS: {label: string; value: number}[] = [
+  {label: 'Still', value: 0.3},
+  {label: 'Calm', value: 0.7},
+  {label: 'Flow', value: 1.0},
+  {label: 'Alive', value: 1.8},
+];
+
 export const DEFAULT_SETTINGS: WallpaperSettings = {
   moodId: 'steel-rgb',
   scapeId: 'midnight-london',
+  fieldMode: 'harmonic-rings',
+  energyState: 'harmony',
   animationSpeed: 1.0,
   snowSpeed: 1.0,
   glowIntensity: 1.0,
   mandalaDrift: 0.15,
+  particleDensity: 1.0,
+  horizonHaze: 0.35,
+  ribbonIntensity: 1.0,
+  vignetteDepth: 0.55,
   soulsCount: 2,
   audioReactive: false,
   showSpectrum: true,

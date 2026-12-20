@@ -61,6 +61,27 @@ service cloud.firestore {
         && (listVal.size() == 0 || listVal[0] is map);
     }
 
+    function isValidBond(b) {
+      return b is map
+        && b.keys().hasAll(['title', 'date', 'vow', 'emblemMode', 'interests', 'souls'])
+        && b.keys().hasOnly(['title', 'date', 'vow', 'emblemMode', 'interests', 'souls'])
+        && b.title is string
+        && b.title.size() >= 1
+        && b.title.size() <= 36
+        && b.date is string
+        && b.date.size() <= 10
+        && b.vow is string
+        && b.vow.size() <= 140
+        && b.emblemMode is string
+        && b.emblemMode in ['geometry', 'mandala']
+        && b.interests is list
+        && b.interests.size() <= 6
+        && b.souls is list
+        && b.souls.size() >= 1
+        && b.souls.size() <= 4
+        && b.souls[0] is map;
+    }
+
     function hasValidWallpaperFields(data) {
       return data.ownerId is string
         && data.ownerId == request.auth.uid
@@ -79,6 +100,18 @@ service cloud.firestore {
         && data.mandalaDrift is number
         && data.mandalaDrift >= 0.0
         && data.mandalaDrift <= 1.5
+        && data.particleDensity is number
+        && data.particleDensity >= 0.2
+        && data.particleDensity <= 2.0
+        && data.horizonHaze is number
+        && data.horizonHaze >= 0.0
+        && data.horizonHaze <= 1.0
+        && data.ribbonIntensity is number
+        && data.ribbonIntensity >= 0.0
+        && data.ribbonIntensity <= 1.5
+        && data.vignetteDepth is number
+        && data.vignetteDepth >= 0.0
+        && data.vignetteDepth <= 1.0
         && data.soulsCount is int
         && data.soulsCount >= 1
         && data.soulsCount <= 4
@@ -90,6 +123,7 @@ service cloud.firestore {
         && data.storySeconds <= 30
         && data.clockOverlay is bool
         && isValidChapters(data.chapters)
+        && (!('bond' in data) || isValidBond(data.bond))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -97,15 +131,17 @@ service cloud.firestore {
     function isValidWallpaperSyncCreate(data) {
       return data.keys().hasAll([
           'ownerId', 'moodId', 'scapeId', 'animationSpeed', 'snowSpeed',
-          'glowIntensity', 'mandalaDrift', 'soulsCount', 'showSpectrum',
+          'glowIntensity', 'mandalaDrift', 'particleDensity', 'horizonHaze',
+          'ribbonIntensity', 'vignetteDepth', 'soulsCount', 'showSpectrum',
           'showMandala', 'storyEnabled', 'storySeconds', 'clockOverlay',
           'chapters', 'deviceLabel', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
           'ownerId', 'moodId', 'scapeId', 'animationSpeed', 'snowSpeed',
-          'glowIntensity', 'mandalaDrift', 'soulsCount', 'showSpectrum',
+          'glowIntensity', 'mandalaDrift', 'particleDensity', 'horizonHaze',
+          'ribbonIntensity', 'vignetteDepth', 'soulsCount', 'showSpectrum',
           'showMandala', 'storyEnabled', 'storySeconds', 'clockOverlay',
-          'chapters', 'deviceLabel', 'createdAt', 'updatedAt'
+          'chapters', 'bond', 'deviceLabel', 'createdAt', 'updatedAt'
         ])
         && hasValidWallpaperFields(data)
         && data.deviceLabel is string
@@ -126,15 +162,17 @@ service cloud.firestore {
     function isValidSharedPresetCreate(data) {
       return data.keys().hasAll([
           'ownerId', 'label', 'moodId', 'scapeId', 'animationSpeed', 'snowSpeed',
-          'glowIntensity', 'mandalaDrift', 'soulsCount', 'showSpectrum',
+          'glowIntensity', 'mandalaDrift', 'particleDensity', 'horizonHaze',
+          'ribbonIntensity', 'vignetteDepth', 'soulsCount', 'showSpectrum',
           'showMandala', 'storyEnabled', 'storySeconds', 'clockOverlay',
           'chapters', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
           'ownerId', 'label', 'moodId', 'scapeId', 'animationSpeed', 'snowSpeed',
-          'glowIntensity', 'mandalaDrift', 'soulsCount', 'showSpectrum',
+          'glowIntensity', 'mandalaDrift', 'particleDensity', 'horizonHaze',
+          'ribbonIntensity', 'vignetteDepth', 'soulsCount', 'showSpectrum',
           'showMandala', 'storyEnabled', 'storySeconds', 'clockOverlay',
-          'chapters', 'createdAt', 'updatedAt'
+          'chapters', 'bond', 'createdAt', 'updatedAt'
         ])
         && hasValidWallpaperFields(data)
         && data.label is string
@@ -170,9 +208,10 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'moodId', 'scapeId', 'animationSpeed', 'snowSpeed',
-          'glowIntensity', 'mandalaDrift', 'soulsCount', 'showSpectrum',
+          'glowIntensity', 'mandalaDrift', 'particleDensity', 'horizonHaze',
+          'ribbonIntensity', 'vignetteDepth', 'soulsCount', 'showSpectrum',
           'showMandala', 'storyEnabled', 'storySeconds', 'clockOverlay',
-          'chapters', 'deviceLabel', 'updatedAt'
+          'chapters', 'bond', 'deviceLabel', 'updatedAt'
         ]);
       allow delete: if isVerifiedUser()
         && isValidId(userId)
@@ -195,9 +234,10 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'label', 'moodId', 'scapeId', 'animationSpeed', 'snowSpeed',
-          'glowIntensity', 'mandalaDrift', 'soulsCount', 'showSpectrum',
+          'glowIntensity', 'mandalaDrift', 'particleDensity', 'horizonHaze',
+          'ribbonIntensity', 'vignetteDepth', 'soulsCount', 'showSpectrum',
           'showMandala', 'storyEnabled', 'storySeconds', 'clockOverlay',
-          'chapters', 'updatedAt'
+          'chapters', 'bond', 'updatedAt'
         ]);
       allow delete: if isVerifiedUser()
         && isValidShareCode(shareId)

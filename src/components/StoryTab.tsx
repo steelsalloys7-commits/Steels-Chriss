@@ -2,6 +2,9 @@ import React, {useState} from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Check,
+  Copy,
+  ExternalLink,
   Pencil,
   Play,
   Plus,
@@ -9,6 +12,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type {StoryChapter, WallpaperSettings} from '../types/wallpaper';
+import {copyTextSafely, safeOpenExternalLink} from '../utils/platformLinks';
 import {validateChapterInput} from '../utils/wallpaperMath';
 
 interface StoryTabProps {
@@ -44,6 +48,15 @@ export const StoryTab: React.FC<StoryTabProps> = ({
   const [text, setText] = useState('');
   const [link, setLink] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [copiedChapterId, setCopiedChapterId] = useState<string | null>(null);
+
+  const handleCopyChapterLink = async (id: string, url: string) => {
+    const ok = await copyTextSafely(url);
+    if (ok) {
+      setCopiedChapterId(id);
+      window.setTimeout(() => setCopiedChapterId(null), 1600);
+    }
+  };
 
   const openAddForm = () => {
     setEditingId(null);
@@ -300,15 +313,44 @@ export const StoryTab: React.FC<StoryTabProps> = ({
               </div>
 
               <div className="mt-2.5 flex items-center justify-between border-t border-white/8 pt-2">
-                <button
-                  type="button"
-                  onClick={() => onSelectChapter(idx)}
-                  aria-label={`Play chapter '${chapter.title}'`}
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-slate-200 transition-colors hover:bg-white/10 hover:text-white"
-                >
-                  <Play className="h-3 w-3" aria-hidden="true" />
-                  <span>Show</span>
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onSelectChapter(idx)}
+                    aria-label={`Play chapter '${chapter.title}'`}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-slate-200 transition-colors hover:bg-white/10 hover:text-white"
+                  >
+                    <Play className="h-3 w-3" aria-hidden="true" />
+                    <span>Show</span>
+                  </button>
+                  {chapter.link && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void safeOpenExternalLink(chapter.link)}
+                        aria-label={`Open link for '${chapter.title}'`}
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 text-xs text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+                      >
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        <span>Open</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleCopyChapterLink(chapter.id, chapter.link)
+                        }
+                        aria-label={`Copy link for '${chapter.title}'`}
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 text-xs text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+                      >
+                        {copiedChapterId === chapter.id ? (
+                          <Check className="h-3 w-3 text-emerald-300" aria-hidden="true" />
+                        ) : (
+                          <Copy className="h-3 w-3" aria-hidden="true" />
+                        )}
+                      </button>
+                    </>
+                  )}
+                </div>
 
                 <div className="flex items-center gap-1">
                   <button
