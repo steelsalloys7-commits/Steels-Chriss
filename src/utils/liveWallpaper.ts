@@ -1,5 +1,6 @@
 import {Capacitor, registerPlugin} from '@capacitor/core';
-import type {WallpaperSettings} from '../types/wallpaper';
+import type {BondProfile, WallpaperSettings} from '../types/wallpaper';
+import {DEFAULT_BOND_PROFILE, ENERGY_STATE_MAP} from './bondLogic';
 import {MOOD_PRESETS} from './wallpaperPresets';
 
 export interface LiveWallpaperConfig {
@@ -14,6 +15,11 @@ export interface LiveWallpaperConfig {
   speed: number;
   glow: number;
   density: number;
+  fieldMode: string;
+  energyState: string;
+  emblemMode: string;
+  soulsJson: string;
+  subliminalResonance: boolean;
   audioReactive: boolean;
 }
 
@@ -37,32 +43,44 @@ export function isLiveWallpaperSupported(): boolean {
 
 export function buildLiveWallpaperConfig(
   settings: WallpaperSettings,
-  audioReactive = false
+  bond: BondProfile = DEFAULT_BOND_PROFILE,
+  audioReactive = false,
+  subliminalResonance = true
 ): LiveWallpaperConfig {
   const mood = MOOD_PRESETS[settings.moodId];
+  const energy = ENERGY_STATE_MAP[settings.energyState] ?? ENERGY_STATE_MAP.harmony;
+  const safeSouls = bond.souls && bond.souls.length > 0 ? bond.souls : DEFAULT_BOND_PROFILE.souls;
+
   return {
-    skyTop: mood.skyTop,
-    skyHorizon: mood.skyHorizon,
-    groundTop: mood.groundTop,
-    accent: mood.accentHex,
-    secondary: mood.secondaryHex,
-    ring0: mood.ringColors[0],
-    ring1: mood.ringColors[1],
-    ring2: mood.ringColors[2],
+    skyTop: energy.skyTop || mood.skyTop,
+    skyHorizon: energy.skyMid || mood.skyHorizon,
+    groundTop: energy.skyBottom || mood.groundTop,
+    accent: safeSouls[0]?.color || mood.accentHex,
+    secondary: safeSouls[1]?.color || mood.secondaryHex,
+    ring0: mood.ringColors[0] || safeSouls[0]?.color,
+    ring1: mood.ringColors[1] || safeSouls[1]?.color || mood.secondaryHex,
+    ring2: mood.ringColors[2] || mood.accentHex,
     speed: settings.animationSpeed,
-    glow: settings.glowIntensity,
+    glow: settings.glowIntensity * energy.glowMultiplier,
     density: settings.particleDensity,
+    fieldMode: settings.fieldMode || bond.fieldMode || 'harmonic-rings',
+    energyState: settings.energyState || bond.energyState || 'harmony',
+    emblemMode: bond.emblemMode || 'geometry',
+    soulsJson: JSON.stringify(safeSouls),
+    subliminalResonance,
     audioReactive,
   };
 }
 
 /**
- * Saves the current look, then opens Android's live wallpaper preview.
- * The microphone permission is requested here, only when the audio toggle is on.
+ * Saves complete sanitized bond & field parameters, verifies microphone permissions if toggled,
+ * and launches Android's live wallpaper preview.
  */
 export async function applyLiveWallpaper(
   settings: WallpaperSettings,
-  wantAudioReactive = false
+  bond: BondProfile = DEFAULT_BOND_PROFILE,
+  wantAudioReactive = false,
+  subliminalResonance = true
 ): Promise<ApplyLiveWallpaperResult> {
   if (!isLiveWallpaperSupported()) {
     throw new Error('Live wallpaper is only available in the Android app.');
@@ -77,7 +95,7 @@ export async function applyLiveWallpaper(
     }
   }
   await LiveWallpaper.saveConfig(
-    buildLiveWallpaperConfig(settings, audioReactive)
+    buildLiveWallpaperConfig(settings, bond, audioReactive, subliminalResonance)
   );
   const result = await LiveWallpaper.openPicker();
   return {

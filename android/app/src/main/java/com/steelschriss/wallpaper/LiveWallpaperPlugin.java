@@ -17,15 +17,16 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 
-/** Stores the look chosen in the app and opens Android's live wallpaper preview for Solstice. */
+/** Stores complete bond and field state and opens Android's live wallpaper preview. */
 @CapacitorPlugin(
     name = "LiveWallpaper",
     permissions = {@Permission(strings = {Manifest.permission.RECORD_AUDIO}, alias = "microphone")}
 )
 public class LiveWallpaperPlugin extends Plugin {
 
-    private static final String[] COLOR_KEYS = {
-        "skyTop", "skyHorizon", "groundTop", "accent", "secondary", "ring0", "ring1", "ring2"
+    private static final String[] STRING_KEYS = {
+        "skyTop", "skyHorizon", "groundTop", "accent", "secondary",
+        "ring0", "ring1", "ring2", "fieldMode", "energyState", "emblemMode", "soulsJson"
     };
     private static final String[] NUMBER_KEYS = {"speed", "glow", "density"};
 
@@ -34,7 +35,7 @@ public class LiveWallpaperPlugin extends Plugin {
         SharedPreferences.Editor editor = getContext()
             .getSharedPreferences(SolsticeWallpaperService.PREFS, Context.MODE_PRIVATE)
             .edit();
-        for (String key : COLOR_KEYS) {
+        for (String key : STRING_KEYS) {
             String value = call.getString(key);
             if (value != null) {
                 editor.putString(key, value);
@@ -48,6 +49,21 @@ public class LiveWallpaperPlugin extends Plugin {
         }
         Boolean audio = call.getBoolean("audioReactive", false);
         editor.putBoolean("audioReactive", audio != null && audio);
+        Boolean subliminal = call.getBoolean("subliminalResonance", true);
+        editor.putBoolean("subliminalResonance", subliminal != null && subliminal);
+        editor.apply();
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void sendPartnerSignal(PluginCall call) {
+        Float strength = call.getFloat("pulseStrength", 0.8f);
+        Long ts = call.getLong("timestampMs", System.currentTimeMillis());
+        SharedPreferences.Editor editor = getContext()
+            .getSharedPreferences(SolsticeWallpaperService.PREFS, Context.MODE_PRIVATE)
+            .edit();
+        editor.putLong("partnerPulseTs", ts != null ? ts : System.currentTimeMillis());
+        editor.putFloat("partnerPulseStrength", strength != null ? strength : 0.8f);
         editor.apply();
         call.resolve();
     }
@@ -90,7 +106,7 @@ public class LiveWallpaperPlugin extends Plugin {
             call.resolve(ret);
             return;
         } catch (ActivityNotFoundException ignored) {
-            // Fall through to the system chooser.
+            // Fall through to system chooser
         }
 
         try {
