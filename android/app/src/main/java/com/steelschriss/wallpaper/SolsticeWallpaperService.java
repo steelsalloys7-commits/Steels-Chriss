@@ -1,23 +1,31 @@
 package com.steelschriss.wallpaper;
 
+import android.Manifest;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
+import android.media.AudioFormat;
+import android.media.AudioRecord;
+import android.media.MediaRecorder;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.service.wallpaper.WallpaperService;
 import android.view.SurfaceHolder;
+import androidx.core.content.ContextCompat;
 import java.util.Random;
 
 /**
  * Native live wallpaper. Draws a simplified version of the Solstice field and only
- * runs while the wallpaper is visible. It never touches the microphone.
+ * runs while the wallpaper is visible. The microphone is used only when the user
+ * switched audio reactive on when setting the wallpaper and granted permission.
+ * Only a loudness level is read; no audio is recorded or stored.
  */
 public class SolsticeWallpaperService extends WallpaperService {
 
@@ -50,6 +58,7 @@ public class SolsticeWallpaperService extends WallpaperService {
     private class SolsticeEngine extends Engine {
         private static final long FRAME_MS = 33L;
         private static final int PARTICLES = 70;
+        private static final int SAMPLE_RATE = 16000;
 
         private final Handler handler = new Handler(Looper.getMainLooper());
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -59,6 +68,7 @@ public class SolsticeWallpaperService extends WallpaperService {
         private final float[] ps = new float[PARTICLES];
         private final float[] pp = new float[PARTICLES];
         private final int[] ring = new int[3];
+        private final short[] audioBuf = new short[512];
         private final Runnable frameRunner = new Runnable() {
             @Override
             public void run() {
@@ -78,6 +88,9 @@ public class SolsticeWallpaperService extends WallpaperService {
         private float speed = 1f;
         private float glow = 1f;
         private float density = 1f;
+        private boolean audioReactive = false;
+        private AudioRecord recorder = null;
+        private float level = 0f;
         private Shader skyShader;
         private Shader glowShader;
         private Shader vignetteShader;
@@ -107,7 +120,99 @@ public class SolsticeWallpaperService extends WallpaperService {
             speed = clamp(p.getFloat("speed", 1f), 0.2f, 3f);
             glow = clamp(p.getFloat("glow", 1f), 0.3f, 2f);
             density = clamp(p.getFloat("density", 1f), 0.2f, 2f);
+            audioReactive = p.getBoolean("audioReactive", false);
             buildShaders();
+        }
+
+        private void startAudio() {
+            if (!audioReactive || recorder != null) {
+                return;
+            }
+            if (ContextCompat.checkSelfPermission(
+                    SolsticeWallpaperService.this, Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+                return;
+            }
+            AudioRecord rec = null;
+            try {
+                int min = AudioRecord.getMinBufferSize(
+                    SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+                if (min <= 0) {
+                    return;
+                }
+                rec = new AudioRecord(
+                    MediaRecorder.AudioSource.MIC,
+                    SAMPLE_RATE,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    Math.max(min, 2048));
+                if (rec.getState() != AudioRecord.STATE_INITIALIZED) {
+                    rec.release();
+                    return;
+                }
+                rec.startRecording();
+                if (rec.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
+                    rec.release();
+                    return;
+                }
+                recorder = rec;
+            } catch (Exception e) {
+                if (rec != null) {
+                    try {
+                        rec.release();
+                    } catch (Exception ignored) {
+                        // Already released.
+                    }
+                }
+                recorder = null;
+            }
+        }
+
+        private void stopAudio() {
+            AudioRecord rec = recorder;
+            recorder = null;
+            level = 0f;
+            if (rec == null) {
+                return;
+            }
+            try {
+                rec.stop();
+            } catch (Exception ignored) {
+                // Not recording.
+            }
+            try {
+                rec.release();
+            } catch (Exception ignored) {
+                // Already released.
+            }
+        }
+
+        private void readAudioLevel() {
+            AudioRecord rec = recorder;
+            if (rec == null) {
+                return;
+            }
+            int n;
+            try {
+                n = rec.read(audioBuf, 0, audioBuf.length);
+            } catch (Exception e) {
+                stopAudio();
+                return;
+            }
+            if (n > 0) {
+                double sum = 0.0;
+                for (int i = 0; i < n; i++) {
+                    double s = audioBuf[i] / 32768.0;
+                    sum += s * s;
+                }
+                float rms = (float) Math.sqrt(sum / n);
+                float target = clamp(rms * 6f, 0f, 1f);
+                level = level * 0.7f + target * 0.3f;
+            } else if (n < 0) {
+                stopAudio();
+            } else {
+                level *= 0.9f;
+            }
         }
 
         private void buildShaders() {
@@ -150,7 +255,10 @@ public class SolsticeWallpaperService extends WallpaperService {
             handler.removeCallbacks(frameRunner);
             if (isVisible) {
                 loadConfig();
+                startAudio();
                 handler.post(frameRunner);
+            } else {
+                stopAudio();
             }
         }
 
@@ -159,12 +267,14 @@ public class SolsticeWallpaperService extends WallpaperService {
             super.onSurfaceDestroyed(holder);
             visible = false;
             handler.removeCallbacks(frameRunner);
+            stopAudio();
         }
 
         @Override
         public void onDestroy() {
             visible = false;
             handler.removeCallbacks(frameRunner);
+            stopAudio();
             super.onDestroy();
         }
 
@@ -172,6 +282,7 @@ public class SolsticeWallpaperService extends WallpaperService {
             if (!visible) {
                 return;
             }
+            readAudioLevel();
             SurfaceHolder holder = getSurfaceHolder();
             Canvas canvas = null;
             try {
@@ -209,7 +320,7 @@ public class SolsticeWallpaperService extends WallpaperService {
             paint.setAlpha(255);
             canvas.drawRect(0f, 0f, w, h, paint);
 
-            float pulse = 0.45f + 0.2f * (float) Math.sin(t * 0.9f);
+            float pulse = 0.45f + 0.2f * (float) Math.sin(t * 0.9f) + level * 0.45f;
             paint.setShader(glowShader);
             paint.setAlpha((int) (clamp(pulse * glow, 0f, 1f) * 255f));
             canvas.drawRect(0f, 0f, w, h, paint);
@@ -218,7 +329,9 @@ public class SolsticeWallpaperService extends WallpaperService {
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(Math.max(2f, min * 0.004f));
             for (int i = 0; i < 3; i++) {
-                float r = min * (0.16f + 0.13f * i) + (float) Math.sin(t * 0.8f + i * 1.7f) * min * 0.012f;
+                float r = min * (0.16f + 0.13f * i)
+                    + (float) Math.sin(t * 0.8f + i * 1.7f) * min * 0.012f
+                    + level * min * 0.02f;
                 paint.setColor(ring[i]);
                 paint.setAlpha(170 - i * 30);
                 canvas.drawCircle(cx, cy, r, paint);

@@ -1,5 +1,6 @@
 package com.steelschriss.wallpaper;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.WallpaperManager;
 import android.content.ActivityNotFoundException;
@@ -8,13 +9,19 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 
 /** Stores the look chosen in the app and opens Android's live wallpaper preview for Solstice. */
-@CapacitorPlugin(name = "LiveWallpaper")
+@CapacitorPlugin(
+    name = "LiveWallpaper",
+    permissions = {@Permission(strings = {Manifest.permission.RECORD_AUDIO}, alias = "microphone")}
+)
 public class LiveWallpaperPlugin extends Plugin {
 
     private static final String[] COLOR_KEYS = {
@@ -39,8 +46,30 @@ public class LiveWallpaperPlugin extends Plugin {
                 editor.putFloat(key, value);
             }
         }
+        Boolean audio = call.getBoolean("audioReactive", false);
+        editor.putBoolean("audioReactive", audio != null && audio);
         editor.apply();
         call.resolve();
+    }
+
+    @PluginMethod
+    public void requestAudioPermission(PluginCall call) {
+        if (getPermissionState("microphone") == PermissionState.GRANTED) {
+            resolveGranted(call, true);
+            return;
+        }
+        requestPermissionForAlias("microphone", call, "audioPermissionCallback");
+    }
+
+    @PermissionCallback
+    private void audioPermissionCallback(PluginCall call) {
+        resolveGranted(call, getPermissionState("microphone") == PermissionState.GRANTED);
+    }
+
+    private void resolveGranted(PluginCall call, boolean granted) {
+        JSObject ret = new JSObject();
+        ret.put("granted", granted);
+        call.resolve(ret);
     }
 
     @PluginMethod

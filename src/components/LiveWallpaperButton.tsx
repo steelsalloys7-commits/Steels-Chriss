@@ -16,6 +16,7 @@ export const LiveWallpaperButton: React.FC<LiveWallpaperButtonProps> = ({
   accentHex,
 }) => {
   const [busy, setBusy] = useState(false);
+  const [audioReactive, setAudioReactive] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,12 +29,20 @@ export const LiveWallpaperButton: React.FC<LiveWallpaperButtonProps> = ({
     setStatus(null);
     setError(null);
     try {
-      const opened = await applyLiveWallpaper(settings);
-      setStatus(
-        opened === 'preview'
+      const result = await applyLiveWallpaper(settings, audioReactive);
+      const base =
+        result.opened === 'preview'
           ? 'Preview opened. Tap Set wallpaper to confirm.'
-          : 'Pick Solstice from your live wallpaper list.'
-      );
+          : 'Pick Solstice from your live wallpaper list.';
+      if (result.micDenied) {
+        setStatus(
+          base + ' Microphone permission was denied, so the plain animation will be used.'
+        );
+      } else if (result.audioReactive) {
+        setStatus(base + ' Audio reactive is on.');
+      } else {
+        setStatus(base);
+      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -51,6 +60,22 @@ export const LiveWallpaperButton: React.FC<LiveWallpaperButtonProps> = ({
         <h3 id="live-wallpaper-heading" className="sr-only">
           Set as live wallpaper
         </h3>
+        <label className="flex min-h-[44px] items-center justify-between gap-3 rounded-xl bg-white/5 px-3 text-xs text-slate-100">
+          <span>
+            Audio reactive wallpaper
+            <span className="block text-[11px] text-slate-400">
+              Optional. Asks for the microphone only when you tap Set.
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={audioReactive}
+            disabled={busy}
+            onChange={(e) => setAudioReactive(e.target.checked)}
+            className="h-5 w-5 shrink-0"
+          />
+        </label>
         <button
           type="button"
           disabled={busy}
@@ -63,7 +88,8 @@ export const LiveWallpaperButton: React.FC<LiveWallpaperButtonProps> = ({
         </button>
         <p className="text-[11px] leading-snug text-slate-400">
           Runs Solstice on your home and lock screen. The wallpaper is a
-          simplified version of the in-app field and never uses the microphone.
+          simplified version of the in-app field. Audio is off unless you switch
+          it on above, and no sound is recorded or stored.
         </p>
         {status && (
           <p role="status" className="text-xs leading-snug text-emerald-300">
