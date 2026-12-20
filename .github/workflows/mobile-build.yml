@@ -62,6 +62,6 @@ jobs:
       - run: npm install --legacy-peer-deps
       - run: npx vite build && npx cap sync ios
       - run: >
-          xcodebuild -project ios/App/App.xcodeproj -scheme App
+          xcodebuild -workspace ios/App/App.xcworkspace -scheme App
           -sdk iphonesimulator -configuration Debug
           CODE_SIGNING_ALLOWED=NO build
