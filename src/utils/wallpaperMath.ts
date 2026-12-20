@@ -3,6 +3,7 @@ import type {
   ExportDimensions,
   ExportFormatId,
   MoodPreset,
+  RgbTuple,
   StoryChapter,
   WallpaperSettings,
 } from '../types/wallpaper';
@@ -314,4 +315,34 @@ export function computeSoulOffsets(
     offsets.push(start + i * spacing + sway + closeness);
   }
   return offsets;
+}
+
+/**
+ * Auto RGB: maps bass/mid/treble energy to R/G/B and blends it over the mood
+ * palette so colors follow the music. Returns the mood unchanged when silent.
+ */
+export function applyAutoRgb(mood: MoodPreset, audio: Float32Array): MoodPreset {
+  const band = (from: number, to: number) => {
+    let sum = 0;
+    for (let i = from; i < to; i++) sum += audio[i] || 0;
+    return clamp(sum / (to - from), 0, 1);
+  };
+  const energy = [band(0, 8), band(8, 28), band(28, 64)];
+  const peak = Math.max(...energy);
+  if (peak < 0.04) return mood;
+  const mix = clamp(peak * 1.6, 0, 0.85);
+  const rgb = energy.map((e) => Math.round(clamp((e / peak) * 255, 40, 255)));
+  const tint = (c: RgbTuple): RgbTuple => ({
+    r: Math.round(c.r + (rgb[0] - c.r) * mix),
+    g: Math.round(c.g + (rgb[1] - c.g) * mix),
+    b: Math.round(c.b + (rgb[2] - c.b) * mix),
+  });
+  const [a, b, c] = mood.paletteStops.map(tint) as [RgbTuple, RgbTuple, RgbTuple];
+  const str = (t: RgbTuple) => `${t.r}, ${t.g}, ${t.b}`;
+  return {
+    ...mood,
+    paletteStops: [a, b, c],
+    ringColors: [str(a), str(b), str(c)],
+    particleColor: str(b),
+  };
 }

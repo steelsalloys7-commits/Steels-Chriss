@@ -1,5 +1,6 @@
 import type {MoodPreset, WallpaperSettings} from '../types/wallpaper';
 import {
+  applyAutoRgb,
   computeMandalaLayout,
   computeSoulOffsets,
   sampleMoodColor,
@@ -240,7 +241,11 @@ export function renderWallpaperFrame(
   mandalaImg: HTMLImageElement | null,
   hasAudio = false
 ): void {
-  const mood = MOOD_PRESETS[settings.moodId];
+  const baseMood = MOOD_PRESETS[settings.moodId];
+  const mood =
+    settings.audioReactive && hasAudio
+      ? applyAutoRgb(baseMood, state.smoothAudio)
+      : baseMood;
   const {cx, cy, scale, horizonY, mandalaRadius} = computeMandalaLayout(
     width,
     height
