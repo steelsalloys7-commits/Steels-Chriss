@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Steels Chriss</string>
+    <string name="title_activity_main">Steels Chriss</string>
+    <string name="package_name">com.steelschriss.wallpaper</string>
+    <string name="custom_url_scheme">com.steelschriss.wallpaper</string>
+</resources>
