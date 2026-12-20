@@ -10,6 +10,7 @@ import {
   exportWallpaperVideo,
 } from '../utils/wallpaperExporter';
 import {EXPORT_FORMATS} from '../utils/wallpaperPresets';
+import {LiveWallpaperButton} from './LiveWallpaperButton';
 import {PWAInstallButton} from './PWAInstallButton';
 
 interface ExportTabProps {
@@ -89,6 +90,9 @@ export const ExportTab: React.FC<ExportTabProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* Native Android live wallpaper (hidden in browsers) */}
+      <LiveWallpaperButton settings={settings} accentHex={accentHex} />
+
       {/* Free-forever PWA install */}
       <section aria-labelledby="install-heading" className="space-y-3">
         <div className="flex items-center gap-2 text-xs font-medium text-slate-300">
@@ -239,9 +243,9 @@ export const ExportTab: React.FC<ExportTabProps> = ({
         <div>
           <p className="font-medium text-white">Android</p>
           <p className="mt-0.5 text-slate-400">
-            Download the 9:16 video loop, open Gallery, tap More → Set as
-            wallpaper → Video wallpaper (or use your phone’s native live video
-            picker).
+            Use the Set as Live Wallpaper button above, or download the 9:16
+            video loop, open Gallery, tap More → Set as wallpaper → Video
+            wallpaper (or use your phone’s native live video picker).
           </p>
         </div>
         <div>
