@@ -1,3 +1,4 @@
+import {Capacitor, registerPlugin} from '@capacitor/core';
 import type {
   BondProfile,
   ExportFormatId,
@@ -14,6 +15,16 @@ import {
 } from './energyFieldRenderer';
 import {getExportDimensions} from './wallpaperMath';
 
+interface SaveAsPlugin {
+  saveFile(options: {
+    filename: string;
+    mimeType: string;
+    data: string;
+  }): Promise<{uri: string}>;
+}
+
+const SaveAs = registerPlugin<SaveAsPlugin>('SaveAs');
+
 function triggerDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -23,6 +34,36 @@ function triggerDownload(blob: Blob, filename: string): void {
   a.click();
   document.body.removeChild(a);
   window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Unable to read file data.'));
+    reader.onload = () => {
+      const result = String(reader.result);
+      resolve(result.slice(result.indexOf(',') + 1));
+    };
+    reader.readAsDataURL(blob);
+  });
+}
+
+/** Android app: system "Save as" picker. Browser/PWA: normal link download. */
+async function saveBlob(blob: Blob, filename: string): Promise<void> {
+  if (Capacitor.getPlatform() !== 'android') {
+    triggerDownload(blob, filename);
+    return;
+  }
+  const data = await blobToBase64(blob);
+  const mimeType = (blob.type || 'application/octet-stream').split(';')[0];
+  try {
+    await SaveAs.saveFile({filename, mimeType, data});
+  } catch (err) {
+    if (err instanceof Error && /cancel/i.test(err.message)) {
+      throw new Error('Save cancelled.');
+    }
+    throw err;
+  }
 }
 
 async function resolveImages(
@@ -116,7 +157,7 @@ export async function exportWallpaperPng(
   }
 
   const filename = `solstice-${safeSlug(bondProfile.title)}-${settings.fieldMode}-${spec.width}x${spec.height}.png`;
-  triggerDownload(blob, filename);
+  await saveBlob(blob, filename);
   return filename;
 }
 
@@ -180,64 +221,82 @@ export async function exportWallpaperVideo({
   );
 
   const stream = canvas.captureStream(30);
-  const recorder = new MediaRecorder(stream, {
-    mimeType,
-    videoBitsPerSecond: 6_000_000,
-  });
+  let recorder: MediaRecorder | null = null;
+  let blob: Blob;
 
-  const chunks: Blob[] = [];
-  recorder.ondataavailable = (ev) => {
-    if (ev.data && ev.data.size > 0) chunks.push(ev.data);
-  };
+  try {
+    recorder = new MediaRecorder(stream, {
+      mimeType,
+      videoBitsPerSecond: 6_000_000,
+    });
+    const activeRecorder = recorder;
 
-  const state = createEnergyFieldState(2026);
-
-  const done = new Promise<Blob>((resolve, reject) => {
-    recorder.onstop = () => {
-      resolve(new Blob(chunks, {type: mimeType}));
+    const chunks: Blob[] = [];
+    activeRecorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) chunks.push(ev.data);
     };
-    recorder.onerror = () => reject(new Error('Video recording failed.'));
-  });
 
-  recorder.start();
-  const startMs = performance.now();
-  let lastMs = startMs;
-  const targetMs = durationSeconds * 1000;
+    const state = createEnergyFieldState(2026);
 
-  await new Promise<void>((resolve) => {
-    const tick = (nowMs: number) => {
-      const elapsedMs = nowMs - startMs;
-      const dt = Math.min(0.05, (nowMs - lastMs) / 1000);
-      lastMs = nowMs;
+    const done = new Promise<Blob>((resolve, reject) => {
+      activeRecorder.onstop = () => {
+        resolve(new Blob(chunks, {type: mimeType}));
+      };
+      activeRecorder.onerror = () => reject(new Error('Video recording failed.'));
+    });
+    done.catch(() => undefined);
 
-      stepEnergyFieldState(state, dt, settings, bondProfile);
-      renderEnergyFieldFrame(
-        ctx,
-        width,
-        height,
-        state,
-        settings,
-        bondProfile,
-        mandalaImg,
-        emblemImg,
-        false
-      );
-      onProgress?.(Math.min(100, Math.round((elapsedMs / targetMs) * 100)));
+    activeRecorder.start();
+    const startMs = performance.now();
+    let lastMs = startMs;
+    const targetMs = durationSeconds * 1000;
 
-      if (elapsedMs >= targetMs) {
-        recorder.stop();
-        resolve();
-        return;
-      }
+    await new Promise<void>((resolve, reject) => {
+      const tick = (nowMs: number) => {
+        try {
+          const elapsedMs = nowMs - startMs;
+          const dt = Math.min(0.05, (nowMs - lastMs) / 1000);
+          lastMs = nowMs;
+
+          stepEnergyFieldState(state, dt, settings, bondProfile);
+          renderEnergyFieldFrame(
+            ctx,
+            width,
+            height,
+            state,
+            settings,
+            bondProfile,
+            mandalaImg,
+            emblemImg,
+            false
+          );
+          onProgress?.(
+            Math.min(100, Math.round((elapsedMs / targetMs) * 100))
+          );
+
+          if (elapsedMs >= targetMs) {
+            activeRecorder.stop();
+            resolve();
+            return;
+          }
+          requestAnimationFrame(tick);
+        } catch (err) {
+          reject(err);
+        }
+      };
       requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  });
+    });
 
-  const blob = await done;
-  stream.getTracks().forEach((t) => t.stop());
+    blob = await done;
+  } finally {
+    if (recorder && recorder.state !== 'inactive') {
+      recorder.stop();
+    }
+    stream.getTracks().forEach((t) => t.stop());
+  }
+
   const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
   const filename = `solstice-${safeSlug(bondProfile.title)}-${settings.fieldMode}-${durationSeconds}s.${ext}`;
-  triggerDownload(blob, filename);
+  await saveBlob(blob, filename);
   return filename;
 }

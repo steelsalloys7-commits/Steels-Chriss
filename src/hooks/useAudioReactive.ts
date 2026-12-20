@@ -1,5 +1,22 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 
+function describeMicError(err: unknown): string {
+  const name = err instanceof DOMException ? err.name : '';
+  switch (name) {
+    case 'NotAllowedError':
+    case 'SecurityError':
+      return 'Microphone permission declined. Using gentle ambient wave.';
+    case 'NotFoundError':
+    case 'OverconstrainedError':
+      return 'No microphone found. Using gentle ambient wave.';
+    case 'NotReadableError':
+    case 'AbortError':
+      return 'Microphone is busy in another app. Using gentle ambient wave.';
+    default:
+      return 'Could not start the microphone. Using gentle ambient wave.';
+  }
+}
+
 export function useAudioReactive(enabled: boolean) {
   const binsRef = useRef<Float32Array>(new Float32Array(64));
   const activeRef = useRef<boolean>(false);
@@ -40,8 +57,13 @@ export function useAudioReactive(enabled: boolean) {
           setMicError('Audio input is unavailable in this browser. Ambient wave is active.');
           return;
         }
+        // Raw audio: echo cancellation, noise suppression and auto gain flatten music.
         const stream = await navigator.mediaDevices.getUserMedia({
-          audio: true,
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false,
+          },
           video: false,
         });
         if (cancelled) {
@@ -55,6 +77,13 @@ export function useAudioReactive(enabled: boolean) {
             .webkitAudioContext;
         const audioCtx = new AudioCtx();
         audioCtxRef.current = audioCtx;
+        if (audioCtx.state === 'suspended') {
+          await audioCtx.resume().catch(() => {});
+        }
+        if (cancelled) {
+          stop();
+          return;
+        }
         const source = audioCtx.createMediaStreamSource(stream);
         const analyser = audioCtx.createAnalyser();
         analyser.fftSize = 128;
@@ -79,9 +108,9 @@ export function useAudioReactive(enabled: boolean) {
           rafRef.current = requestAnimationFrame(tick);
         };
         rafRef.current = requestAnimationFrame(tick);
-      } catch {
+      } catch (err) {
         if (!cancelled) {
-          setMicError('Microphone permission declined. Using gentle ambient wave.');
+          setMicError(describeMicError(err));
           activeRef.current = false;
           setIsListening(false);
         }
