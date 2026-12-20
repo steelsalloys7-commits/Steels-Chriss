@@ -90,8 +90,12 @@ export const ExportTab: React.FC<ExportTabProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Native Android live wallpaper (hidden in browsers) */}
-      <LiveWallpaperButton settings={settings} accentHex={accentHex} />
+      {/* Native Android live wallpaper */}
+      <LiveWallpaperButton
+        settings={settings}
+        bondProfile={bondProfile}
+        accentHex={accentHex}
+      />
 
       {/* Free-forever PWA install */}
       <section aria-labelledby="install-heading" className="space-y-3">
