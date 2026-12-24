@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
+    "test:rules": "npx --yes firebase-tools emulators:exec --only firestore --project solstice-rules-test \"node --import tsx --test tests/firestore.rules.test.ts\"",
     "cap:sync": "vite build && cap sync",
     "android:apk": "npm run cap:sync && cd android && ./gradlew assembleDebug",
     "ios:build": "npm run cap:sync"
@@ -29,6 +30,7 @@
     "@capacitor/core": "^7.0.0"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.0",
     "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
